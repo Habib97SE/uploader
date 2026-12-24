@@ -1,0 +1,139 @@
+/** @vitest-environment node */
+import { afterEach, beforeEach, describe, expect, test } from "vitest"
+
+import {
+  applyTestAuthEnv,
+  restoreEnv,
+  snapshotEnv,
+} from "@/test/auth-env"
+import {
+  assertSameOrigin,
+  deviceNameFromUserAgent,
+  getRequestIp,
+  jsonError,
+} from "@/features/auth/server/http"
+
+const originalEnv = snapshotEnv()
+
+beforeEach(() => {
+  applyTestAuthEnv()
+})
+
+afterEach(() => {
+  restoreEnv(originalEnv)
+})
+
+describe("jsonError", () => {
+  test("returns a JSON error payload with the given status", async () => {
+    const response = jsonError("Sign in required", 401)
+
+    expect(response.status).toBe(401)
+    await expect(response.json()).resolves.toEqual({ error: "Sign in required" })
+  })
+})
+
+describe("getRequestIp", () => {
+  test("uses the first x-forwarded-for hop", () => {
+    const request = new Request("http://localhost:3000/api/auth/login", {
+      headers: { "x-forwarded-for": " 203.0.113.10, 10.0.0.1 " },
+    })
+
+    expect(getRequestIp(request)).toBe("203.0.113.10")
+  })
+
+  test("falls back to unknown when x-forwarded-for is empty", () => {
+    const request = new Request("http://localhost:3000/api/auth/login", {
+      headers: { "x-forwarded-for": "  , 10.0.0.1" },
+    })
+
+    expect(getRequestIp(request)).toBe("unknown")
+  })
+
+  test("uses x-real-ip when forwarded-for is absent", () => {
+    const request = new Request("http://localhost:3000/api/auth/login", {
+      headers: { "x-real-ip": " 198.51.100.20 " },
+    })
+
+    expect(getRequestIp(request)).toBe("198.51.100.20")
+  })
+
+  test("returns local when no proxy headers are present", () => {
+    const request = new Request("http://localhost:3000/api/auth/login")
+    expect(getRequestIp(request)).toBe("local")
+  })
+})
+
+describe("assertSameOrigin", () => {
+  test("allows requests with no Origin header", () => {
+    const request = new Request("http://localhost:3000/api/upload/authorize", {
+      method: "POST",
+    })
+
+    expect(() => assertSameOrigin(request)).not.toThrow()
+  })
+
+  test("allows a configured origin", () => {
+    const request = new Request("http://localhost:3000/api/upload/authorize", {
+      method: "POST",
+      headers: { origin: "http://localhost:3000" },
+    })
+
+    expect(() => assertSameOrigin(request)).not.toThrow()
+  })
+
+  test("allows any origin from a comma-separated list", () => {
+    applyTestAuthEnv({
+      WEBAUTHN_ORIGIN: "https://drive.example, http://localhost:3000",
+    })
+    const request = new Request("http://localhost:3000/api/upload/authorize", {
+      method: "POST",
+      headers: { origin: "https://drive.example" },
+    })
+
+    expect(() => assertSameOrigin(request)).not.toThrow()
+  })
+
+  test("rejects a foreign origin", () => {
+    const request = new Request("http://localhost:3000/api/upload/authorize", {
+      method: "POST",
+      headers: { origin: "https://evil.example" },
+    })
+
+    expect(() => assertSameOrigin(request)).toThrow("Invalid origin")
+  })
+})
+
+describe("deviceNameFromUserAgent", () => {
+  test("detects common device families", () => {
+    expect(
+      deviceNameFromUserAgent(
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)"
+      )
+    ).toBe("iPhone")
+    expect(
+      deviceNameFromUserAgent("Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X)")
+    ).toBe("iPad")
+    expect(deviceNameFromUserAgent("Mozilla/5.0 (Linux; Android 14)")).toBe(
+      "Android"
+    )
+    expect(
+      deviceNameFromUserAgent("Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)")
+    ).toBe("Mac")
+    expect(deviceNameFromUserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64)")).toBe(
+      "Windows"
+    )
+  })
+
+  test("prefers iPhone over the Mac OS X token in iOS user agents", () => {
+    expect(
+      deviceNameFromUserAgent(
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)"
+      )
+    ).toBe("iPhone")
+  })
+
+  test("falls back when the user agent is missing or unknown", () => {
+    expect(deviceNameFromUserAgent(null)).toBe("This device")
+    expect(deviceNameFromUserAgent("CustomClient/1.0")).toBe("This device")
+  })
+})
