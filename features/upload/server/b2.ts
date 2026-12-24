@@ -34,7 +34,7 @@ function requireEnv(name: string) {
   return value
 }
 
-function encodeB2FileName(fileName: string) {
+export function encodeB2FileName(fileName: string) {
   return encodeURIComponent(fileName).replace(/%2F/g, "/")
 }
 
@@ -49,6 +49,14 @@ export function buildObjectKey(fileName: string) {
   const month = String(now.getUTCMonth() + 1).padStart(2, "0")
   const day = String(now.getUTCDate()).padStart(2, "0")
   return `${year}-${month}-${day}/${Date.now()}-${sanitizeFileName(fileName)}`
+}
+
+export async function getB2Auth(): Promise<B2Auth> {
+  return authorizeAccount()
+}
+
+export function clearB2AuthCache() {
+  cachedAuth = null
 }
 
 async function authorizeAccount(): Promise<B2Auth> {

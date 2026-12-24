@@ -1,5 +1,10 @@
 export { handleUpload } from "@/features/upload/server/handle-upload"
 export {
+  handleUploadAuthorize,
+  handleUploadComplete,
+  handleUploadPart,
+} from "@/features/upload/server/direct-upload"
+export {
   downloadB2File,
   isSafeObjectKey,
   listB2Files,

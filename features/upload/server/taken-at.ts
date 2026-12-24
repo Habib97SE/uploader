@@ -93,6 +93,21 @@ export async function resolveTakenAt(
   return Date.now()
 }
 
+export function resolveClientTakenAt(
+  takenAt: unknown,
+  lastModified: unknown
+) {
+  const fromClient = timestampFromUnknown(takenAt)
+  if (fromClient) return fromClient
+
+  const fromLastModified = timestampFromUnknown(
+    typeof lastModified === "string" ? Number(lastModified) : lastModified
+  )
+  if (fromLastModified) return fromLastModified
+
+  return Date.now()
+}
+
 export function parseStoredTakenAt(value: string | undefined) {
   if (!value) return 0
   const numeric = Number(value)

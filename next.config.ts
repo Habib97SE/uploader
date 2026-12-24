@@ -17,7 +17,7 @@ const securityHeaders = [
       "font-src 'self'",
       "style-src 'self' 'unsafe-inline'",
       "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
-      "connect-src 'self'",
+      "connect-src 'self' https://*.backblaze.com https://*.backblazeb2.com",
     ].join("; "),
   },
 ];
