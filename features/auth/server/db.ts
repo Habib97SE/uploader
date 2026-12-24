@@ -1,0 +1,108 @@
+import "server-only"
+
+import { mkdir } from "node:fs/promises"
+import path from "node:path"
+
+import { createClient, type Client } from "@libsql/client"
+
+import { getAuthConfig } from "@/features/auth/server/config"
+import { randomId } from "@/features/auth/server/crypto"
+
+let client: Client | null = null
+let ready: Promise<void> | null = null
+
+async function ensureLocalDirectory(databaseUrl: string) {
+  if (!databaseUrl.startsWith("file:")) return
+  const filePath = databaseUrl.slice("file:".length)
+  await mkdir(path.dirname(path.resolve(filePath)), { recursive: true })
+}
+
+export async function getAuthDb() {
+  if (!client) {
+    const config = getAuthConfig()
+    await ensureLocalDirectory(config.databaseUrl)
+    client = createClient({
+      url: config.databaseUrl,
+      authToken: config.databaseToken,
+    })
+  }
+
+  if (!ready) {
+    ready = migrate(client)
+  }
+
+  await ready
+  return client
+}
+
+async function migrate(db: Client) {
+  await db.batch(
+    [
+      `CREATE TABLE IF NOT EXISTS meta (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      )`,
+      `CREATE TABLE IF NOT EXISTS passkeys (
+        id TEXT PRIMARY KEY,
+        public_key TEXT NOT NULL,
+        counter INTEGER NOT NULL,
+        transports TEXT,
+        device_type TEXT,
+        backed_up INTEGER NOT NULL DEFAULT 0,
+        name TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        last_used_at INTEGER
+      )`,
+      `CREATE TABLE IF NOT EXISTS sessions (
+        id_hash TEXT PRIMARY KEY,
+        created_at INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL,
+        last_seen_at INTEGER NOT NULL,
+        user_agent TEXT
+      )`,
+      `CREATE TABLE IF NOT EXISTS recovery_codes (
+        id TEXT PRIMARY KEY,
+        code_hash TEXT NOT NULL,
+        used_at INTEGER
+      )`,
+      `CREATE TABLE IF NOT EXISTS challenges (
+        id TEXT PRIMARY KEY,
+        kind TEXT NOT NULL,
+        challenge TEXT NOT NULL,
+        expires_at INTEGER NOT NULL
+      )`,
+      `CREATE TABLE IF NOT EXISTS auth_attempts (
+        id TEXT PRIMARY KEY,
+        ip TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        success INTEGER NOT NULL
+      )`,
+    ],
+    "write"
+  )
+
+  const owner = await db.execute({
+    sql: "SELECT value FROM meta WHERE key = ?",
+    args: ["owner_user_id"],
+  })
+
+  if (owner.rows.length === 0) {
+    await db.execute({
+      sql: "INSERT INTO meta (key, value) VALUES (?, ?)",
+      args: ["owner_user_id", randomId(16)],
+    })
+  }
+}
+
+export async function getOwnerUserId() {
+  const db = await getAuthDb()
+  const result = await db.execute({
+    sql: "SELECT value FROM meta WHERE key = ?",
+    args: ["owner_user_id"],
+  })
+  const value = result.rows[0]?.value
+  if (typeof value !== "string" || !value) {
+    throw new Error("Owner account is not initialized")
+  }
+  return value
+}

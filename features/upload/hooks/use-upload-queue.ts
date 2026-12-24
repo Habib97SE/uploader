@@ -1,0 +1,150 @@
+"use client"
+
+import { useCallback, useRef, useState } from "react"
+
+import {
+  createUploadItems,
+  splitMediaFiles,
+  uploadWithProgress,
+} from "@/features/upload/lib/client"
+import type { UploadItem } from "@/features/upload/lib/types"
+
+export function useUploadQueue() {
+  const itemsRef = useRef<UploadItem[]>([])
+  const processingRef = useRef(false)
+  const [items, setItems] = useState<UploadItem[]>([])
+  const [notice, setNotice] = useState<string | null>(null)
+
+  const updateItems = useCallback(
+    (updater: (current: UploadItem[]) => UploadItem[]) => {
+      setItems((current) => {
+        const next = updater(current)
+        itemsRef.current = next
+        return next
+      })
+    },
+    []
+  )
+
+  const processQueue = useCallback(async () => {
+    if (processingRef.current) return
+    processingRef.current = true
+
+    try {
+      while (true) {
+        const nextItem = itemsRef.current.find((item) => item.status === "queued")
+        if (!nextItem) break
+
+        updateItems((current) =>
+          current.map((item) =>
+            item.id === nextItem.id
+              ? { ...item, status: "uploading", progress: 0, error: undefined }
+              : item
+          )
+        )
+
+        try {
+          const result = await uploadWithProgress(nextItem.file, (progress) => {
+            updateItems((current) =>
+              current.map((item) =>
+                item.id === nextItem.id ? { ...item, progress } : item
+              )
+            )
+          })
+
+          updateItems((current) =>
+            current.map((item) =>
+              item.id === nextItem.id
+                ? {
+                    ...item,
+                    status: "done",
+                    progress: 100,
+                    storedName: result.fileName,
+                  }
+                : item
+            )
+          )
+        } catch (error) {
+          const message =
+            error instanceof Error ? error.message : "Upload failed"
+          updateItems((current) =>
+            current.map((item) =>
+              item.id === nextItem.id
+                ? { ...item, status: "error", error: message }
+                : item
+            )
+          )
+        }
+      }
+    } finally {
+      processingRef.current = false
+      if (itemsRef.current.some((item) => item.status === "queued")) {
+        void processQueue()
+      }
+    }
+  }, [updateItems])
+
+  const enqueueFiles = useCallback(
+    (fileList: FileList | File[]) => {
+      const { accepted, rejected } = splitMediaFiles(Array.from(fileList))
+
+      if (rejected.length > 0) {
+        setNotice(
+          rejected.length === 1
+            ? `${rejected[0]?.name ?? "That file"} is not a photo or video.`
+            : `${rejected.length} files were skipped because they are not photos or videos.`
+        )
+      } else {
+        setNotice(null)
+      }
+
+      if (accepted.length === 0) return
+
+      updateItems((current) => [...createUploadItems(accepted), ...current])
+      queueMicrotask(() => {
+        void processQueue()
+      })
+    },
+    [processQueue, updateItems]
+  )
+
+  const retryItem = useCallback(
+    (id: string) => {
+      updateItems((current) =>
+        current.map((item) =>
+          item.id === id
+            ? { ...item, status: "queued", progress: 0, error: undefined }
+            : item
+        )
+      )
+      queueMicrotask(() => {
+        void processQueue()
+      })
+    },
+    [processQueue, updateItems]
+  )
+
+  const removeItem = useCallback(
+    (id: string) => {
+      updateItems((current) =>
+        current.filter(
+          (item) => item.id !== id || item.status === "uploading"
+        )
+      )
+    },
+    [updateItems]
+  )
+
+  const clearFinished = useCallback(() => {
+    updateItems((current) => current.filter((item) => item.status !== "done"))
+  }, [updateItems])
+
+  return {
+    items,
+    notice,
+    enqueueFiles,
+    retryItem,
+    removeItem,
+    clearFinished,
+  }
+}
