@@ -34,7 +34,7 @@ export function UploadDropzone({
       <CardHeader className="gap-1">
         <CardTitle>Add from gallery</CardTitle>
         <CardDescription>
-          Photos and videos only. Several items upload one after another.
+          Photos and videos only. Up to 5 items upload at the same time.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
