@@ -1,0 +1,57 @@
+import { render, screen } from "@testing-library/react"
+import { describe, expect, test } from "vitest"
+
+import { FileList } from "@/features/files/components/file-list"
+import type { StoredFile } from "@/features/upload/server/b2"
+
+function file(overrides: Partial<StoredFile> = {}): StoredFile {
+  return {
+    fileId: "photo",
+    fileName: "2024-06-15/1718452800000-holiday.jpg",
+    contentType: "image/jpeg",
+    contentLength: 2048,
+    uploadedAt: new Date(2024, 5, 16, 12, 0, 0).getTime(),
+    takenAt: new Date(2024, 5, 15, 9, 30, 0).getTime(),
+    ...overrides,
+  }
+}
+
+describe("FileList", () => {
+  test("shows an empty library state", () => {
+    render(<FileList files={[]} />)
+    expect(
+      screen.getByText(
+        "Nothing backed up yet. Upload photos or videos to see them here."
+      )
+    ).toBeInTheDocument()
+  })
+
+  test("groups files by month and links to the preview", () => {
+    render(<FileList files={[file()]} />)
+
+    expect(screen.getByText("June 2024")).toBeInTheDocument()
+    expect(screen.getByText("holiday.jpg")).toBeInTheDocument()
+    expect(screen.getByRole("link")).toHaveAttribute(
+      "href",
+      "/api/files/preview?fileName=2024-06-15%2F1718452800000-holiday.jpg"
+    )
+  })
+
+  test("can group by year", () => {
+    render(
+      <FileList
+        grouping="year"
+        files={[
+          file(),
+          file({
+            fileId: "older",
+            takenAt: new Date(2023, 0, 2, 8, 0, 0).getTime(),
+          }),
+        ]}
+      />
+    )
+
+    expect(screen.getByRole("heading", { name: "2024" })).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: "2023" })).toBeInTheDocument()
+  })
+})

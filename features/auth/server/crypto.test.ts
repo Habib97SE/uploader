@@ -66,8 +66,12 @@ describe("hashSecret and verifySecret", () => {
   test("rejects a stored hash that was tampered with", () => {
     const stored = hashSecret("ABCD2345EFGH")
     const [salt, hash] = stored.split(":")
-    const flipped = `${hash?.slice(0, -1)}${hash?.endsWith("A") ? "B" : "A"}`
-    expect(verifySecret("ABCD2345EFGH", `${salt}:${flipped}`)).toBe(false)
+    const bytes = Buffer.from(hash ?? "", "base64url")
+    bytes[0] ^= 0xff
+    const tampered = `${salt}:${bytes.toString("base64url")}`
+
+    expect(tampered).not.toBe(stored)
+    expect(verifySecret("ABCD2345EFGH", tampered)).toBe(false)
   })
 })
 
