@@ -40,6 +40,17 @@ describe("session lifecycle", () => {
     await expect(getSession()).resolves.toBeNull()
   })
 
+  test("returns a synthetic session when the E2E bypass is enabled", async () => {
+    process.env.E2E_AUTH_BYPASS = "1"
+    const { getSession } = await import("@/features/auth/server/session")
+
+    try {
+      await expect(getSession()).resolves.toMatchObject({ idHash: "e2e-bypass" })
+    } finally {
+      delete process.env.E2E_AUTH_BYPASS
+    }
+  })
+
   test("creates a session cookie and reads it back", async () => {
     const { createSession, getSession } = await import(
       "@/features/auth/server/session"

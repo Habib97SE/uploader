@@ -70,8 +70,12 @@ async function authorizeAccount(): Promise<B2Auth> {
   const applicationKey = requireEnv("BLACKBLAZE_BUCKET_APPLICATION_KEY")
   const credentials = Buffer.from(`${keyId}:${applicationKey}`).toString("base64")
 
+  const authorizeUrl =
+    process.env.BLACKBLAZE_AUTHORIZE_URL?.trim() ||
+    "https://api.backblazeb2.com/b2api/v3/b2_authorize_account"
+
   const response = await fetch(
-    "https://api.backblazeb2.com/b2api/v3/b2_authorize_account",
+    authorizeUrl,
     {
       headers: { Authorization: `Basic ${credentials}` },
       cache: "no-store",

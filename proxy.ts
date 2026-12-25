@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server"
 import type { NextRequest } from "next/server"
 
+import { isE2eAuthBypassEnabled } from "@/features/auth/e2e-bypass"
+
 const SESSION_COOKIES = ["__Host-gallery_session", "gallery_session"]
 
 function hasSessionCookie(request: NextRequest) {
@@ -11,7 +13,7 @@ export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl
   const isAuthApi = pathname.startsWith("/api/auth/")
   const isLogin = pathname === "/login"
-  const signedIn = hasSessionCookie(request)
+  const signedIn = isE2eAuthBypassEnabled() || hasSessionCookie(request)
 
   if (isAuthApi || isLogin) {
     return NextResponse.next()

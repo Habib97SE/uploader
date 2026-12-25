@@ -1,8 +1,31 @@
 /** @vitest-environment node */
-import { describe, expect, test } from "vitest"
+import { afterEach, beforeEach, describe, expect, test } from "vitest"
 import { NextRequest } from "next/server"
 
 import { config, proxy } from "@/proxy"
+
+const originalBypass = process.env.E2E_AUTH_BYPASS
+const originalNodeEnv = process.env.NODE_ENV
+const originalVercel = process.env.VERCEL
+
+function setEnv(key: string, value: string | undefined) {
+  if (value === undefined) {
+    delete (process.env as Record<string, string | undefined>)[key]
+    return
+  }
+  ;(process.env as Record<string, string | undefined>)[key] = value
+}
+
+beforeEach(() => {
+  setEnv("E2E_AUTH_BYPASS", undefined)
+  setEnv("VERCEL", undefined)
+})
+
+afterEach(() => {
+  setEnv("E2E_AUTH_BYPASS", originalBypass)
+  setEnv("NODE_ENV", originalNodeEnv)
+  setEnv("VERCEL", originalVercel)
+})
 
 function requestFor(path: string, cookie?: string) {
   const headers = cookie ? { cookie } : undefined
@@ -52,5 +75,22 @@ describe("proxy", () => {
   test("keeps static asset paths out of the matcher", () => {
     expect(config.matcher[0]).toContain("_next/static")
     expect(config.matcher[0]).toContain("favicon.ico")
+  })
+
+  test("lets E2E runs through without a session cookie", () => {
+    setEnv("E2E_AUTH_BYPASS", "1")
+    setEnv("NODE_ENV", "development")
+
+    expect(proxy(requestFor("/files")).status).toBe(200)
+    expect(proxy(requestFor("/api/upload/authorize")).status).toBe(200)
+  })
+
+  test("keeps the login gate when the E2E flag is set in production", () => {
+    setEnv("E2E_AUTH_BYPASS", "1")
+    setEnv("NODE_ENV", "production")
+
+    const response = proxy(requestFor("/files"))
+    expect(response.status).toBe(307)
+    expect(response.headers.get("location")).toBe("http://localhost:3000/login")
   })
 })
