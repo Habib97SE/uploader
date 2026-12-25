@@ -1,0 +1,19 @@
+# ADR 0005: B2 as the file catalog
+
+- **Status:** Accepted
+- **Date:** 2026-12-24
+
+## Context
+
+A second catalog in SQL would need sync with B2 after every upload, delete, or console change.
+
+## Decision
+
+`listB2Files` is the gallery source of truth. The app pages `b2_list_file_names` and maps B2 fields into `StoredFile`. Object keys encode UTC upload date and a timestamp prefix; display grouping uses capture time instead.
+
+## Consequences
+
+- Listing cost grows with bucket size (1000 names per page).
+- Deletes in the B2 console disappear from the gallery without app writes.
+- There is no app-level delete, rename, or album table.
+- B2 outages take down browse even if the app and Turso are healthy.

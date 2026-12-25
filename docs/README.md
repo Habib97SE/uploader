@@ -1,0 +1,161 @@
+# Gallery Backup (Uploader)
+
+Private web app for backing up iPhone photos and videos to a Backblaze B2 bucket, then browsing them by capture date.
+
+The product name in the UI is **Gallery backup**. The repository name is `uploader`. The current package version is `0.1.0`.
+
+## What it does
+
+- Requires a single owner to unlock the gallery with a passkey (Face ID, Touch ID, or another authenticator).
+- Accepts photos and videos only, including multiple files, drag and drop, and paste.
+- Uploads files **directly from the browser to Backblaze B2**. The Next.js server authorizes each upload; it does not proxy file bytes.
+- Stores a capture timestamp (`taken-at`) on each object so the gallery can group files by the day they were taken.
+- Lists backed-up files, shows storage stats, and surfaces “On this day” memories across years.
+- Proxies file previews through an authenticated API so the bucket stays private.
+
+This is a **single-owner** application. There is no multi-user account model, sharing, or public gallery.
+
+## Stack
+
+| Layer | Choice |
+| --- | --- |
+| App | Next.js 16.5.3 (App Router), React 19.3.1, TypeScript |
+| UI | Tailwind CSS 4, shadcn / Base UI |
+| Auth | WebAuthn passkeys via `@simplewebauthn/*`, HTTP-only session cookies |
+| Auth database | libSQL / Turso (`@libsql/client`); local SQLite file in development |
+| Object storage | Backblaze B2 native API (`b2api/v3`) |
+| Tests | Vitest + Testing Library; Playwright |
+
+## Prerequisites
+
+- Node.js 20.9 or later (Next.js 16 requirement; the repo is developed on Node 24)
+- npm
+- A Backblaze B2 bucket and an application key that can list, upload, and download files in that bucket
+- A WebAuthn-capable browser for first-time setup
+- For production: a hosted Turso database (local SQLite files are not used on Vercel)
+
+## Installation
+
+```bash
+git clone https://github.com/Habib97SE/uploader.git
+cd uploader
+npm install
+cp .env.example .env
+```
+
+Fill in `.env`. Do not commit `.env` or `.env.production`.
+
+### Environment variables
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `BLACKBLAZE_BUCKET_KEY_ID` | Yes | B2 application key ID |
+| `BLACKBLAZE_BUCKET_APPLICATION_KEY` | Yes | B2 application key secret |
+| `BLACKBLAZE_BUCKET_ID` | If the key is not bucket-restricted | Bucket ID fallback when authorize does not return one |
+| `BLACKBLAZE_BUCKET_NAME` | Recommended | Display name and download URL bucket name |
+| `BLACKBLAZE_BUCKET_KEY_NAME` | No | Present in `.env.example`; unused by the app |
+| `BLACKBLAZE_AUTHORIZE_URL` | No | Override for `b2_authorize_account` (used by e2e mock B2) |
+| `AUTH_SETUP_SECRET` | Yes | One-time secret that unlocks first passkey registration |
+| `AUTH_SESSION_SECRET` | Yes | HMAC-style secret used when hashing session IDs |
+| `WEBAUTHN_RP_ID` | Production yes | Relying party ID, usually the site hostname (`localhost` in development) |
+| `WEBAUTHN_RP_NAME` | No | Display name; defaults to `Gallery backup` |
+| `WEBAUTHN_ORIGIN` | Production yes | Allowed origin(s), comma-separated. Development default: `http://localhost:3000` |
+| `TURSO_DATABASE_URL` | Production yes | `file:.data/auth.sqlite` locally, or `libsql://…` hosted URL |
+| `TURSO_AUTH_TOKEN` | Hosted Turso | Database auth token |
+
+Generate secrets with a CSPRNG, for example:
+
+```bash
+openssl rand -base64 32
+```
+
+Use a different value for `AUTH_SETUP_SECRET` and `AUTH_SESSION_SECRET`.
+
+### Backblaze B2
+
+1. Create a **private** bucket.
+2. Create an application key restricted to that bucket, with at least list, read, and write capabilities.
+3. Put the key ID, secret, bucket ID, and bucket name in `.env`.
+
+The browser Content-Security-Policy allows `connect-src` to `https://*.backblaze.com` and `https://*.backblazeb2.com` so direct uploads can reach B2.
+
+### Local auth database
+
+In development, if `TURSO_DATABASE_URL` is unset, the app uses `file:.data/auth.sqlite`. The `.data/` directory is created automatically and is gitignored. Schema is applied on first connection (`CREATE TABLE IF NOT EXISTS`).
+
+## Run locally
+
+```bash
+npm run dev
+```
+
+Open [http://localhost:3000](http://localhost:3000).
+
+First visit:
+
+1. Go to `/login`.
+2. Enter `AUTH_SETUP_SECRET`.
+3. Create a passkey.
+4. Save the eight recovery codes offline.
+5. Upload from `/`, browse `/files`, manage devices on `/security`.
+
+## Scripts
+
+| Command | Purpose |
+| --- | --- |
+| `npm run dev` | Start the Next.js development server |
+| `npm run build` | Production build |
+| `npm run start` | Serve the production build |
+| `npm run lint` | ESLint |
+| `npm test` | Vitest watch mode |
+| `npm run test:run` | Vitest once |
+| `npm run test:e2e` | Playwright: main suite, auth suite, files-error suite |
+| `npm run test:e2e:ui` | Playwright UI for the main suite |
+
+Install Playwright browsers once before the first e2e run:
+
+```bash
+npx playwright install
+```
+
+## Production notes
+
+- Set `NODE_ENV=production`.
+- Use a hosted Turso URL. The app refuses a `file:` database when `VERCEL` is set, and requires `TURSO_DATABASE_URL` in production.
+- Set `WEBAUTHN_RP_ID` to the production hostname and `WEBAUTHN_ORIGIN` to the exact HTTPS origin.
+- Serve over HTTPS. Production cookies use the `__Host-` prefix and `Secure`.
+- See [Deployment](./DEPLOYMENT.md) and [Security](./SECURITY.md).
+
+## Documentation map
+
+| Document | Description |
+| --- | --- |
+| [README](./README.md) | Overview, installation, setup |
+| [PRD](./PRD.md) | Business objectives, features, requirements |
+| [Architecture](./ARCHITECTURE.md) | Components and relationships |
+| [API](./API.md) | Endpoints, auth, request and response shapes |
+| [Database](./DATABASE.md) | Auth schema, B2 object layout, constraints |
+| [Deployment](./DEPLOYMENT.md) | Build, infrastructure, release procedure |
+| [Runbook](./RUNBOOK.md) | Troubleshooting and incident handling |
+| [Security](./SECURITY.md) | Authentication, authorization, data protection |
+| [ADRs](./ADR.md) | Technical decisions and reasoning |
+| [Developer guide](./DEVELOPER_GUIDE.md) | Conventions and workflows |
+| [Testing](./TESTING.md) | Strategy and how to run tests |
+| [Disaster recovery](./DISASTER_RECOVERY.md) | Backup and restore |
+| [Changelog](./CHANGELOG.md) | Product and technical changes |
+| [Roadmap](./ROADMAP.md) | Planned work |
+
+## Repository layout
+
+```text
+app/                 App Router pages and HTTP route handlers
+components/          Shared UI (header, mobile bar, shadcn primitives)
+features/auth/       Passkeys, sessions, recovery, login UI
+features/upload/     Direct-to-B2 upload queue and server handlers
+features/files/      Gallery listing, grouping, previews
+lib/                 B2 client, media helpers, timestamps
+e2e/                 Playwright specs and mock B2
+test/                Vitest harnesses
+docs/                Project documentation
+proxy.ts             Edge request gate (session cookie / login redirect)
+```

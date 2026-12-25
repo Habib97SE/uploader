@@ -1,0 +1,111 @@
+# Testing documentation
+
+The suite is meant to keep auth, upload authorization, gallery rendering, and the request gate stable without talking to production B2 or Turso.
+
+## Strategy
+
+| Layer | Tool | What it proves |
+| --- | --- | --- |
+| Unit | Vitest | Pure helpers, crypto, B2 key rules, taken-at parsing, rate limit, config |
+| Component | Vitest + Testing Library | Login, security, upload queue, file list, pages |
+| Route | Vitest | Status codes and bodies for auth, upload, preview |
+| Gate | Vitest | `proxy.ts` redirects and 401s |
+| E2E | Playwright | Real browser navigation, cookies, upload UI, gallery, login recovery |
+
+Production B2 is not used in automated tests. Unit tests stub `fetch`. Main Playwright uses a local mock B2. The files-error suite points authorize at an empty URL so listing fails.
+
+## Commands
+
+```bash
+npm run test          # Vitest watch
+npm run test:run      # Vitest once
+npm run test:e2e      # all three Playwright configs, sequential
+npm run test:e2e:ui   # Playwright UI, main config only
+npm run lint
+```
+
+First Playwright run:
+
+```bash
+npx playwright install
+```
+
+Vitest include: `**/*.{test,spec}.{ts,tsx}` excluding `e2e/`.  
+Environment: jsdom. Setup: `vitest.setup.ts` (jest-dom + Testing Library cleanup).
+
+## Layout
+
+```text
+**/*.test.ts(x)          Colocated unit / component / route tests
+e2e/*.spec.ts            Main browser suite (auth bypass on)
+e2e/auth/login.spec.ts   Real session path (bypass off)
+e2e/files-error.spec.ts  Listing failure
+e2e/mock-b2.mjs          Fake authorize, list, download
+e2e/seed-auth.ts         Seeds login DB with a passkey + recovery code
+e2e/global-setup.ts      Deletes e2e SQLite files
+test/auth-env.ts         Isolated auth env for unit tests
+test/auth-harness.ts     Temp SQLite + config
+playwright.config.ts     Port 3100, mock B2 3199, bypass on
+playwright.auth.config.ts    Port 3101, bypass off
+playwright.error.config.ts   Port 3102, broken B2 authorize
+```
+
+Approximate coverage today: about 60 Vitest files and 6 Playwright specs (navigation, upload, files, security, login, files-error). Counts change as tests are added; run the commands above rather than relying on a static number.
+
+## What unit tests cover
+
+- **Auth:** config (production / Vercel rules), crypto, sessions and expiry, HTTP helpers, WebAuthn flows, rate limit, DAL, e2e bypass flags
+- **Upload:** authorize validation, simple vs large mode, complete verification, cancel, client queue concurrency, EXIF taken-at
+- **Files:** grouping, on-this-day, preview route, load error
+- **B2:** object keys, sanitization, list mapping, auth cache retry
+- **Proxy:** public login/auth paths, redirect, API 401, bypass disabled in production
+
+## Playwright projects
+
+### Main (`playwright.config.ts`)
+
+- Browsers: Desktop Chrome, Pixel 5, iPhone 12
+- `E2E_AUTH_BYPASS=1`
+- Mock B2 serves a “today” file and `2024-06-15/1-holiday.jpg`
+- Upload spec mocks `/api/upload/authorize` and the fake B2 upload URL in the browser; it also asserts non-media files are rejected
+- Ignores `e2e/auth/` and `files-error.spec.ts`
+
+### Auth (`playwright.auth.config.ts`)
+
+- Desktop Chrome only, serial, one worker
+- Bypass off
+- `seedLoginDatabase()` writes a recovery code `ABCD-EFGH-JK23`
+- Covers signed-out redirect, preview 401, recovery sign-in
+
+### Files error (`playwright.error.config.ts`)
+
+- Bypass on
+- `BLACKBLAZE_AUTHORIZE_URL` empty so listing fails
+- Expects “Could not load files”
+
+CI-oriented defaults: forbid `test.only`, retries 2, GitHub reporter, one worker on the main suite.
+
+## Writing tests
+
+- Colocate `*.test.ts(x)` next to the module.
+- For auth server tests, snapshot and restore env with `test/auth-env.ts`.
+- Do not hit the real network in Vitest.
+- Prefer accessible queries (`getByRole`, `getByText`).
+- E2E: wait for React hydration on file inputs (see `upload.spec.ts`) before `setInputFiles`.
+- Never enable `E2E_AUTH_BYPASS` in a production deployment test.
+
+## Manual smoke (after deploy)
+
+1. Signed-out `/` → `/login`.
+2. Passkey or recovery sign-in.
+3. Upload one photo; it appears on `/files`.
+4. Preview opens.
+5. `/security` lists the device.
+6. Sign out; preview URL returns 401.
+
+## Gaps
+
+- No automated test performs a real WebAuthn ceremony with a virtual authenticator.
+- No load test for large multipart uploads.
+- No contract test against live B2.
+- Visual regression is screenshot-on-failure only.

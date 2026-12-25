@@ -1,0 +1,186 @@
+# Database documentation
+
+Two stores are used:
+
+1. **libSQL / SQLite (Turso)** — authentication and session state only.
+2. **Backblaze B2** — photo and video objects plus capture timestamps.
+
+There is no ORM and no checked-in migration folder. `getAuthDb()` runs `CREATE TABLE IF NOT EXISTS` on first use.
+
+## Connection
+
+| Environment | URL | Token |
+| --- | --- | --- |
+| Development default | `file:.data/auth.sqlite` | none |
+| Tests | `file:` paths under `.data/` or a temp directory | none |
+| Production | `TURSO_DATABASE_URL` (`libsql://…`) | `TURSO_AUTH_TOKEN` |
+
+Rules in `getAuthConfig()`:
+
+- Production requires `TURSO_DATABASE_URL`.
+- If `VERCEL` is set, `file:` URLs are rejected.
+
+Local file URLs create the parent directory if needed.
+
+## Auth schema
+
+All timestamps are Unix milliseconds (`INTEGER`). Booleans are `0` / `1`.
+
+### `meta`
+
+| Column | Type | Constraints |
+| --- | --- | --- |
+| `key` | TEXT | PRIMARY KEY |
+| `value` | TEXT | NOT NULL |
+
+Seeded row: `owner_user_id` → 16 random bytes, base64url. Used as the WebAuthn user handle. Single-owner model: there is no users table.
+
+### `passkeys`
+
+| Column | Type | Constraints |
+| --- | --- | --- |
+| `id` | TEXT | PRIMARY KEY (WebAuthn credential ID) |
+| `public_key` | TEXT | NOT NULL (base64url COSE public key) |
+| `counter` | INTEGER | NOT NULL (signature counter) |
+| `transports` | TEXT | JSON array of authenticator transports, nullable |
+| `device_type` | TEXT | `singleDevice` / `multiDevice` from verification |
+| `backed_up` | INTEGER | NOT NULL DEFAULT 0 |
+| `name` | TEXT | NOT NULL (derived from User-Agent: iPhone, iPad, Android, Mac, Windows, or “This device”) |
+| `created_at` | INTEGER | NOT NULL |
+| `last_used_at` | INTEGER | nullable |
+
+No secondary indexes. Lookups are by primary key or full table scan (passkey counts stay small).
+
+The UI can insert passkeys and list public fields. There is **no delete API**.
+
+### `sessions`
+
+| Column | Type | Constraints |
+| --- | --- | --- |
+| `id_hash` | TEXT | PRIMARY KEY |
+| `created_at` | INTEGER | NOT NULL |
+| `expires_at` | INTEGER | NOT NULL (`created_at + 30 days`) |
+| `last_seen_at` | INTEGER | NOT NULL |
+| `user_agent` | TEXT | nullable |
+
+`id_hash` is SHA-256 hex of `` `${AUTH_SESSION_SECRET}:${sessionId}` ``. The raw session ID exists only in the cookie.
+
+Expiry rules (session deleted if any fail):
+
+- `now > expires_at`
+- `now - last_seen_at > 14 days`
+- `now - created_at > 30 days`
+
+`last_seen_at` is updated at most every 5 minutes.
+
+Logout current: delete one row. Logout all: `DELETE FROM sessions`.
+
+### `recovery_codes`
+
+| Column | Type | Constraints |
+| --- | --- | --- |
+| `id` | TEXT | PRIMARY KEY |
+| `code_hash` | TEXT | NOT NULL (`scrypt` salt:hash, base64url) |
+| `used_at` | INTEGER | nullable |
+
+First registration inserts **8** codes. Format shown to the owner: `XXXX-XXXX-XXXX` from alphabet `ABCDEFGHJKLMNPQRSTUVWXYZ23456789` (no I, O, 0, 1). Stored hash is of the normalized form (uppercase, non-alphanumerics stripped).
+
+Rotate: `DELETE FROM recovery_codes`, then insert a new set. Consume: set `used_at`. Verification scans unused rows and uses `timingSafeEqual` after scrypt.
+
+### `challenges`
+
+| Column | Type | Constraints |
+| --- | --- | --- |
+| `id` | TEXT | PRIMARY KEY |
+| `kind` | TEXT | NOT NULL (`registration` or `authentication`) |
+| `challenge` | TEXT | NOT NULL |
+| `expires_at` | INTEGER | NOT NULL (now + 5 minutes) |
+
+On save, expired rows are deleted. On consume, the row is deleted even if expired. The challenge ID is stored in the challenge cookie (5-minute max age). Challenges are single-use.
+
+### `auth_attempts`
+
+| Column | Type | Constraints |
+| --- | --- | --- |
+| `id` | TEXT | PRIMARY KEY |
+| `ip` | TEXT | NOT NULL |
+| `created_at` | INTEGER | NOT NULL |
+| `success` | INTEGER | NOT NULL (0 or 1) |
+
+On each check, rows older than 15 minutes are deleted. If an IP has **8 or more** `success = 0` rows in that window, auth is rejected. Successful attempts are recorded but do not reset the failure count by themselves.
+
+No unique constraint on `ip`. Volume is bounded by cleanup.
+
+## Relationships
+
+There are no foreign keys. Logical relationships:
+
+```text
+meta.owner_user_id  →  WebAuthn user.id (not a SQL FK)
+passkeys            →  owner (implicit; one gallery)
+sessions            →  owner (implicit)
+recovery_codes      →  owner (implicit)
+challenges          →  browser cookie, not a user row
+auth_attempts       →  client IP
+```
+
+SQLite PRIMARY KEY implies a unique index on each table’s key column. No other indexes are declared. For this single-owner workload that is sufficient. If `auth_attempts` grew without the TTL delete, an index on `(ip, created_at)` would be the first addition.
+
+## B2 object layout
+
+Objects are the gallery catalog.
+
+**Key**
+
+```text
+{UTC YYYY-MM-DD}/{Date.now()}-{sanitizedOriginalName}
+```
+
+Sanitization: basename only, trim, strip C0 control characters. Empty name becomes `file`.
+
+**Custom file info**
+
+| Key | Value |
+| --- | --- |
+| `taken-at` | Milliseconds since epoch, decimal string |
+
+Listing ignores:
+
+- entries whose `action` is not `upload`
+- missing `fileId` or `fileName`
+- names ending in `/`
+
+Sort key: `takenAt || uploadedAt`, descending. If `taken-at` is missing or implausible, `takenAt` is `0` and upload time is used.
+
+Download URL pattern used by the server:
+
+```text
+{downloadUrl}/file/{bucketName}/{encodeB2FileName(objectKey)}
+```
+
+## Integrity rules enforced in application code
+
+| Rule | Enforcement |
+| --- | --- |
+| Preview/complete object keys cannot traverse paths | `isSafeObjectKey` |
+| Complete keys must match dated upload pattern | `OBJECT_KEY` regex |
+| Uploaded size must match authorize size (simple) | `b2_get_file_info` |
+| Large finish name must match authorized key | complete handler |
+| Session IDs never stored in plaintext | hash with `AUTH_SESSION_SECRET` |
+| Recovery codes never stored in plaintext | scrypt |
+
+## Local files (not production data)
+
+| Path | Purpose |
+| --- | --- |
+| `.data/auth.sqlite` | Development auth DB |
+| `.data/test-auth.sqlite` | Vitest default |
+| `.data/e2e-auth.sqlite` | Playwright main suite |
+| `.data/e2e-login.sqlite` | Playwright auth suite |
+| `.data/e2e-error.sqlite` | Playwright files-error suite |
+
+WAL/SHM siblings may appear next to SQLite files. `.data/` is gitignored.
+
+## Backup implications
+
+Losing the auth database does **not** delete photos. It does destroy passkeys, sessions, and recovery hashes. Restore procedure: [Disaster recovery](./DISASTER_RECOVERY.md).

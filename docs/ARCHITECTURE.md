@@ -1,0 +1,154 @@
+# Architecture
+
+Gallery backup is a Next.js App Router application. The browser talks to same-origin APIs for auth, upload authorization, and previews. Media bytes go from the browser to Backblaze B2. Auth state lives in libSQL. File metadata is not stored in SQL; listing reads B2.
+
+## Context
+
+```text
+┌─────────────┐     HTTPS      ┌──────────────────┐
+│   Browser   │───────────────▶│  Next.js app     │
+│  (owner)    │◀───────────────│  pages + APIs    │
+└──────┬──────┘                └────────┬─────────┘
+       │                                │
+       │ direct upload                  │ libSQL
+       ▼                                ▼
+┌─────────────┐                ┌──────────────────┐
+│ Backblaze B2│                │ Turso / SQLite   │
+│  bucket     │                │ auth tables      │
+└─────────────┘                └──────────────────┘
+```
+
+## Runtime components
+
+### Edge gate (`proxy.ts`)
+
+Next.js 16 request proxy runs before pages and APIs (except static assets). It checks for a session cookie (`gallery_session` or `__Host-gallery_session`). Missing cookie:
+
+- pages → redirect `/login`
+- `/api/*` (except `/api/auth/*`) → `401 { error: "Sign in required" }`
+
+`/login` and `/api/auth/*` always pass through. The proxy does **not** validate the session in the database; it only checks cookie presence. Server components and route handlers call `getSession()` / `requireSession()` for the real check.
+
+An e2e bypass (`E2E_AUTH_BYPASS=1`) is honored only when `NODE_ENV` is not production and `VERCEL` is unset.
+
+### App Router (`app/`)
+
+| Route | Role |
+| --- | --- |
+| `/` | Upload dashboard |
+| `/files` | Gallery |
+| `/files/day/[day]` | Same month-day across years (`MM-DD`) |
+| `/login` | Setup and sign-in |
+| `/security` | Passkeys, recovery codes, sign-out |
+| `/api/auth/*` | Auth JSON APIs |
+| `/api/upload/*` | Upload authorize / part / complete |
+| `/api/files/preview` | Authenticated B2 download proxy |
+
+Authenticated pages wrap data loaders in `RequireAuth`, which redirects to `/login` if the session is invalid.
+
+`next.config.ts` enables `cacheComponents` and `partialPrefetching`. Session and B2 listing call `io()` so they are not treated as static cacheable work.
+
+### Auth feature (`features/auth`)
+
+- **WebAuthn:** registration and authentication challenges, 5-minute TTL, stored in `challenges` and bound to a challenge cookie.
+- **Sessions:** random 32-byte ID in a cookie; SHA-256 of `AUTH_SESSION_SECRET:sessionId` stored in `sessions`.
+- **Recovery:** scrypt-hashed one-time codes.
+- **Rate limit:** failed auth attempts per IP in `auth_attempts`.
+- **HTTP helpers:** same-origin check against `WEBAUTHN_ORIGIN`, JSON errors, client IP from `x-forwarded-for` / `x-real-ip`.
+
+Config (`getAuthConfig`) enforces production requirements: RP ID, origin, session secrets, and a non-file Turso URL on Vercel.
+
+### Upload feature (`features/upload`)
+
+Client queue (`useUploadQueue`) accepts media, reads capture time, then:
+
+1. `POST /api/upload/authorize` — session + origin; validates type and size; returns simple or large upload targets.
+2. Browser POSTs bytes to B2 (simple: whole file; large: 10 MiB parts). SHA-1 is computed in the browser.
+3. `POST /api/upload/complete` — server fetches B2 file info and checks name/size (or finishes a large file).
+4. On large-upload failure the client asks the server to cancel the unfinished B2 large file.
+
+`POST /api/upload` remains as a 410 stub so old clients cannot send file bodies through the app.
+
+Server B2 helpers live in `features/upload/server/b2-direct.ts` and `lib/b2.ts`. Account authorization is cached in process memory for 12 hours and refreshed on 401.
+
+### Files feature (`features/files`)
+
+`listB2Files` pages `b2_list_file_names` (1000 per page), maps `fileInfo["taken-at"]`, and sorts newest capture first. Display helpers group by local date. Previews never expose B2 credentials; the route downloads with the account token and streams the body with `Cache-Control: private, max-age=60`.
+
+### Shared libraries (`lib/`)
+
+- `b2.ts` — authorize, list, download, object key rules
+- `media.ts` — image/video detection
+- `taken-at.ts` — plausible timestamp parsing (not before 1990-01-01 UTC, not more than one day in the future)
+- `bucket-name.ts` — header badge label
+
+## Request flows
+
+### Sign-in
+
+```text
+Browser                App                         DB              Authenticator
+  | POST /login/options |                           |                    |
+  |-------------------->| save challenge            |                    |
+  | options             |                           |                    |
+  | startAuthentication |                           |------------------->|
+  | POST /login/verify  | verify + create session   |                    |
+  | Set-Cookie session  |                           |                    |
+```
+
+### Simple upload
+
+```text
+Browser                     App                         B2
+  | authorize (name,size)    |                           |
+  |------------------------->| b2_get_upload_url         |
+  |                          |-------------------------->|
+  | uploadUrl + token        |                           |
+  | POST file bytes          |                           |
+  |----------------------------------------------------->|
+  | fileId                   |                           |
+  | complete(fileId, key)    | b2_get_file_info          |
+  |------------------------->|-------------------------->|
+  | verified file            |                           |
+```
+
+### Preview
+
+```text
+Browser --GET /api/files/preview?fileName=...--> App --authorized GET--> B2
+                                         stream body back to browser
+```
+
+## Data ownership
+
+| Data | Store | Notes |
+| --- | --- | --- |
+| Photos and videos | B2 objects | Key prefix is UTC upload date |
+| Capture time | B2 `fileInfo.taken-at` | Milliseconds since epoch, as string |
+| Passkeys, sessions, recovery hashes, challenges, rate-limit rows | libSQL | See [Database](./DATABASE.md) |
+| Secrets | Environment | Never written to the repo |
+
+## Security boundaries
+
+1. Proxy cookie gate
+2. Server session validation
+3. Same-origin checks on mutating auth and upload APIs
+4. Object-key allowlist on preview and complete
+5. CSP restricting where the browser may upload
+6. Private B2 bucket; downloads use the server application key
+
+Details: [Security](./SECURITY.md).
+
+## Process model
+
+- One Next.js Node server (or Vercel serverless / fluid compute).
+- In-memory B2 auth cache is per process; a 401 from B2 clears it.
+- SQLite file mode is for local and tests only.
+- Horizontal scale requires a shared Turso database so sessions and challenges work on every instance.
+
+## Related documents
+
+- [API](./API.md)
+- [Database](./DATABASE.md)
+- [ADRs](./ADR.md)
+- [Deployment](./DEPLOYMENT.md)

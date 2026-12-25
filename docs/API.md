@@ -1,0 +1,335 @@
+# API documentation
+
+All application APIs are same-origin Next.js route handlers. JSON error bodies use `{ "error": "<message>" }` unless noted.
+
+Base URL in development: `http://localhost:3000`.
+
+## Authentication model
+
+The app is a **single-owner** gallery. There are no API keys for the owner UI.
+
+| Mechanism | Where |
+| --- | --- |
+| Session cookie | `gallery_session` (dev) or `__Host-gallery_session` (production) |
+| Challenge cookie | `gallery_challenge` / `__Host-gallery_challenge` |
+| Setup cookie | `gallery_setup` / `__Host-gallery_setup` (`granted` after setup secret) |
+
+Cookies are `HttpOnly`, `SameSite=Strict`, `Path=/`. Production cookies are `Secure`.
+
+`proxy.ts` rejects requests that lack a session cookie, except `/login` and `/api/auth/*`. Handlers that mutate auth or upload state also call `assertSameOrigin`: if an `Origin` header is present, it must be one of the configured `WEBAUTHN_ORIGIN` values. A missing `Origin` is allowed (some same-origin navigations omit it).
+
+Protected **non-auth** APIs also call `requireApiSession()`, which validates the session row, idle timeout (14 days), and absolute timeout (30 days).
+
+### Common status codes
+
+| Status | Meaning |
+| --- | --- |
+| 400 | Validation or WebAuthn failure |
+| 401 | Not signed in, bad secret, bad recovery code, failed assertion |
+| 403 | `Origin` not allowed (`Invalid origin`) |
+| 404 | Preview target missing in B2 |
+| 410 | Legacy upload body endpoint |
+| 429 | Too many failed auth attempts |
+| 500 / 502 | Upstream B2 or unexpected server error |
+
+Rate-limited auth routes: setup, login options/verify, recovery consume. Limit: 8 failures per IP in 15 minutes.
+
+---
+
+## Auth APIs
+
+### `GET /api/auth/status`
+
+Public (no session required).
+
+**Response 200**
+
+```json
+{
+  "configured": true,
+  "signedIn": false,
+  "setupAccess": false
+}
+```
+
+- `configured`: at least one passkey exists
+- `signedIn`: current session is valid
+- `setupAccess`: setup cookie is present
+
+### `POST /api/auth/setup`
+
+Unlock first-time registration. Fails if a passkey already exists.
+
+**Body:** `{ "secret": "<AUTH_SETUP_SECRET>" }`
+
+**200:** `{ "ok": true }` and sets the setup cookie (10 minutes).
+
+**400:** gallery already set up  
+**401:** incorrect secret  
+**429:** rate limited
+
+### `POST /api/auth/register/options`
+
+Starts passkey registration.
+
+- If no passkeys exist, setup cookie is required (`Setup is locked`).
+- If passkeys exist, a valid session is required (`Sign in required`).
+
+**200:** WebAuthn `PublicKeyCredentialCreationOptionsJSON` (`residentKey: required`, `userVerification: required`, `attestation: none`). Sets the challenge cookie.
+
+### `POST /api/auth/register/verify`
+
+**Body:** WebAuthn `RegistrationResponseJSON`
+
+**200:** `{ "ok": true, "recoveryCodes": ["XXXX-XXXX-XXXX", ...] | null }`
+
+On **first** passkey: recovery codes are created, setup cookie cleared, session created. Later passkeys return `recoveryCodes: null`.
+
+**400:** expired challenge or verification failure
+
+### `POST /api/auth/login/options`
+
+Requires the gallery to be configured.
+
+**200:** WebAuthn `PublicKeyCredentialRequestOptionsJSON` with `allowCredentials` for stored passkeys. Sets the challenge cookie.
+
+### `POST /api/auth/login/verify`
+
+**Body:** WebAuthn `AuthenticationResponseJSON`
+
+**200:** `{ "ok": true }` and sets the session cookie.
+
+**401:** expired challenge, unknown passkey, or failed verification
+
+### `POST /api/auth/recovery`
+
+Two modes.
+
+**Consume (sign-in fallback)** — no session required
+
+```json
+{ "code": "XXXX-XXXX-XXXX" }
+```
+
+**200:** `{ "ok": true }` and session cookie. Code is marked used.
+
+**Rotate** — session required
+
+```json
+{ "rotate": true }
+```
+
+**200:** `{ "ok": true, "recoveryCodes": ["...", "..."] }`  
+Unused old codes are deleted.
+
+**401:** invalid code or not signed in (rotate)  
+**429:** rate limited (consume path)
+
+### `GET /api/auth/passkeys`
+
+Session required.
+
+**200**
+
+```json
+{
+  "passkeys": [
+    {
+      "id": "<credential id>",
+      "name": "iPhone",
+      "createdAt": 1735123456789,
+      "lastUsedAt": 1735123456789
+    }
+  ]
+}
+```
+
+Public keys and counters are not returned.
+
+### `POST /api/auth/logout`
+
+**Body:** `{}` or `{ "all": true }` (invalid JSON is treated as `{}`)
+
+**200:** `{ "ok": true }`  
+Clears the session cookie. `all: true` deletes every session row.
+
+---
+
+## Upload APIs
+
+All upload routes except the 410 stub require a valid session. Mutating routes check origin.
+
+Allowed media: content type `image/*` or `video/*`, or extensions  
+`jpg jpeg png gif webp heic heif bmp tif tiff mov mp4 m4v webm`.
+
+Limits:
+
+- Max size: 10 GiB (`MAX_UPLOAD_BYTES`)
+- Simple upload: size **strictly less than** 100 MiB
+- Large upload part size: 10 MiB
+
+Object key format: `YYYY-MM-DD/<epoch-ms>-<sanitizedFileName>` (UTC date at authorize time). Complete/preview reject keys that are empty, longer than 1024, start with `/`, or contain `..` or `\`. Complete also requires the dated key pattern.
+
+### `POST /api/upload`
+
+**410**
+
+```json
+{ "error": "Uploads now go directly to storage" }
+```
+
+### `POST /api/upload/authorize`
+
+**Body**
+
+```json
+{
+  "fileName": "IMG_1234.HEIC",
+  "size": 2400112,
+  "contentType": "image/heic",
+  "lastModified": 1735120000000,
+  "takenAt": 1735110000000
+}
+```
+
+Empty `contentType` or `application/octet-stream` becomes `b2/x-auto`.
+
+Capture time resolution: plausible `takenAt`, else plausible `lastModified`, else `Date.now()`.
+
+**200 simple** (`size < 100 MiB`)
+
+```json
+{
+  "mode": "simple",
+  "objectKey": "2026-12-25/1735123456789-IMG_1234.HEIC",
+  "contentType": "image/heic",
+  "takenAt": 1735110000000,
+  "uploadUrl": "https://pod-….backblaze.com/b2api/v3/b2_upload_file/…",
+  "authorizationToken": "<short-lived B2 upload token>",
+  "encodedFileName": "2026-12-25/1735123456789-IMG_1234.HEIC"
+}
+```
+
+The browser POSTs the file to `uploadUrl` with:
+
+| Header | Value |
+| --- | --- |
+| `Authorization` | `authorizationToken` |
+| `X-Bz-File-Name` | `encodedFileName` (URI-encoded, `/` kept) |
+| `Content-Type` | `contentType` |
+| `X-Bz-Content-Sha1` | hex SHA-1 of the file |
+| `X-Bz-Info-taken-at` | URI-encoded `takenAt` |
+
+**200 large**
+
+```json
+{
+  "mode": "large",
+  "objectKey": "2026-12-25/1735123456789-clip.mov",
+  "fileId": "<b2 unfinished large file id>",
+  "contentType": "video/quicktime",
+  "takenAt": 1735110000000,
+  "partSize": 10485760
+}
+```
+
+Large start already stores `taken-at` in B2 file info.
+
+**400:** missing name, invalid size, too large, not media  
+**401:** not signed in  
+**403:** invalid origin
+
+The simple-upload token is a B2 upload credential. It is returned only to an authenticated same-origin client. Treat it as a secret in transit; do not log it.
+
+### `POST /api/upload/part`
+
+**Body:** `{ "fileId": "<large file id>" }`
+
+**200**
+
+```json
+{
+  "uploadUrl": "https://…",
+  "authorizationToken": "<part upload token>"
+}
+```
+
+The browser POSTs each part with `X-Bz-Part-Number` (1-based) and `X-Bz-Content-Sha1`.
+
+### `POST /api/upload/complete`
+
+`maxDuration` is 60 seconds.
+
+**Simple**
+
+```json
+{
+  "mode": "simple",
+  "objectKey": "2026-12-25/1735123456789-IMG_1234.HEIC",
+  "fileId": "<b2 file id>",
+  "size": 2400112
+}
+```
+
+Server loads file info and requires `action === "upload"`, matching `fileName`, and matching `contentLength` when `size` is positive.
+
+**Large**
+
+```json
+{
+  "mode": "large",
+  "objectKey": "2026-12-25/1735123456789-clip.mov",
+  "fileId": "<unfinished large file id>",
+  "size": 500000000,
+  "partSha1Array": ["<40 hex chars>", "..."]
+}
+```
+
+At least two part hashes are required. If finish fails but B2 already shows the finished object, complete still succeeds (idempotent finish).
+
+**Cancel large**
+
+```json
+{ "mode": "cancel", "fileId": "<unfinished large file id>" }
+```
+
+**200:** `{ "ok": true }` or `{ "file": { "fileId", "fileName", "contentType", "contentLength", "uploadedAt" } }`
+
+**400:** invalid key, missing ids, checksum format, verification mismatch
+
+---
+
+## Files API
+
+### `GET /api/files/preview?fileName=<objectKey>`
+
+Session required. `fileName` must pass `isSafeObjectKey`.
+
+**200:** raw file body  
+Headers: upstream `Content-Type` or `application/octet-stream`, `Content-Disposition: inline`, `Cache-Control: private, max-age=60`
+
+**400:** missing or unsafe name (`Missing file name`)  
+**401:** not signed in  
+**404:** B2 not found (`Could not open that file`)  
+**502:** other B2 download failure  
+**500:** unexpected error message
+
+Gallery pages list files on the server via `listB2Files()`; there is no public JSON list endpoint.
+
+---
+
+## Page routes (HTML)
+
+| Path | Auth | Notes |
+| --- | --- | --- |
+| `/login` | Public | Setup or sign-in UI |
+| `/` | Session | Upload |
+| `/files` | Session | Gallery |
+| `/files/day/[day]` | Session | `day` must be `MM-DD` |
+| `/security` | Session | Devices and recovery |
+
+Unauthenticated HTML requests redirect to `/login`.
+
+## Client conventions
+
+Browser `fetch` calls use `credentials: "same-origin"` where specified (upload client). Auth UI uses default same-origin cookies. Failed JSON APIs are read with `readError()` looking for `error`.

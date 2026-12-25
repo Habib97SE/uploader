@@ -1,0 +1,43 @@
+# Changelog
+
+All notable product and technical changes to Gallery backup (`uploader`).
+
+Format: newest first. Dates are commit dates from the repository history.
+
+## [0.1.0] — 2026-12-25
+
+### Changed
+
+- Shared upload, files, and auth internals after the test push (`refactor: share upload, files, and auth internals`).
+
+### Added
+
+- Project documentation under `docs/` (overview, PRD, architecture, API, database, deployment, runbook, security, ADRs, developer guide, testing, disaster recovery, changelog, roadmap).
+
+## [0.1.0] — 2026-12-25
+
+### Added
+
+- Playwright end-to-end coverage for navigation, upload, files, security, login recovery, and listing errors.
+- Local-only `E2E_AUTH_BYPASS` for the main browser suite.
+- Mock Backblaze B2 server for e2e listing and previews.
+
+## [0.1.0] — 2026-12-24
+
+### Added
+
+- Unit and component tests for remaining modules, then a broader Vitest suite across auth, upload, files, B2 helpers, and routes.
+- Multiple-file upload queue (concurrency 5), retry, and progress.
+- Direct browser-to-B2 uploads (simple and large-file parts). Legacy `POST /api/upload` returns 410.
+- Passkey setup and sign-in, recovery codes, session cookies, and security page.
+- Gallery listing from B2, capture-date grouping, on-this-day, authenticated previews.
+- Initial Next.js application and repository.
+
+### Security
+
+- `.env.production` added to `.gitignore`.
+
+## Notes
+
+- Package version remains `0.1.0`; git history is the source of truth until tagged releases exist.
+- Document unreleased work under an **Unreleased** heading when the next change lands.
