@@ -2,7 +2,7 @@ import { fireEvent, render, waitFor } from "@testing-library/react"
 import { describe, expect, test } from "vitest"
 
 import { FileThumb } from "@/features/files/components/file-thumb"
-import type { StoredFile } from "@/features/upload/server/b2"
+import type { StoredFile } from "@/features/files/lib/types"
 
 function file(overrides: Partial<StoredFile> = {}): StoredFile {
   return {

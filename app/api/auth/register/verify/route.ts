@@ -1,6 +1,9 @@
 import type { RegistrationResponseJSON } from "@simplewebauthn/server"
 
-import { assertSameOrigin, jsonError } from "@/features/auth/server/http"
+import {
+  assertSameOrigin,
+  authErrorResponse,
+} from "@/features/auth/server/http"
 import { verifyRegistration } from "@/features/auth/server/webauthn"
 
 export async function POST(request: Request) {
@@ -13,8 +16,6 @@ export async function POST(request: Request) {
     )
     return Response.json({ ok: true, recoveryCodes: result.recoveryCodes ?? null })
   } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "Could not save that passkey"
-    return jsonError(message, 400)
+    return authErrorResponse(error, "Could not save that passkey")
   }
 }

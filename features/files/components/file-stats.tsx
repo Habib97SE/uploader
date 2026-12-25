@@ -2,8 +2,8 @@ import { HardDrive, ImageIcon, Images, VideoIcon } from "lucide-react"
 
 import { Card, CardContent } from "@/components/ui/card"
 import { summarizeFiles } from "@/features/files/lib/display"
-import { formatBytes } from "@/features/upload/lib/client"
-import type { StoredFile } from "@/features/upload/server/b2"
+import type { StoredFile } from "@/features/files/lib/types"
+import { formatBytes } from "@/lib/format-bytes"
 
 type FileStatsProps = {
   files: StoredFile[]

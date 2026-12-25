@@ -1,4 +1,7 @@
-import { assertSameOrigin, jsonError } from "@/features/auth/server/http"
+import {
+  assertSameOrigin,
+  authErrorResponse,
+} from "@/features/auth/server/http"
 import { createRegistrationOptions } from "@/features/auth/server/webauthn"
 
 export async function POST(request: Request) {
@@ -7,9 +10,6 @@ export async function POST(request: Request) {
     const options = await createRegistrationOptions()
     return Response.json(options)
   } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "Could not start passkey setup"
-    const status = message === "Sign in required" ? 401 : 400
-    return jsonError(message, status)
+    return authErrorResponse(error, "Could not start passkey setup")
   }
 }

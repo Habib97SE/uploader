@@ -7,29 +7,17 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { FileList } from "@/features/files/components/file-list"
+import { FilesLoadError } from "@/features/files/components/files-load-error"
 import {
   filesOnMonthDay,
   formatMonthDayLabel,
   groupFilesByYear,
   isValidMonthDay,
 } from "@/features/files/lib/display"
-import { listB2Files } from "@/features/upload/server"
-import type { StoredFile } from "@/features/upload/server/b2"
+import { loadFiles } from "@/features/files/lib/load-files"
 
 type DayBrowserProps = {
   monthDay: string
-}
-
-async function loadFiles(): Promise<
-  { files: StoredFile[]; error?: undefined } | { files?: undefined; error: string }
-> {
-  try {
-    return { files: await listB2Files() }
-  } catch (error) {
-    return {
-      error: error instanceof Error ? error.message : "Could not load files",
-    }
-  }
 }
 
 export async function DayBrowser({ monthDay }: DayBrowserProps) {
@@ -45,12 +33,7 @@ export async function DayBrowser({ monthDay }: DayBrowserProps) {
   const result = await loadFiles()
 
   if (result.error) {
-    return (
-      <Alert variant="destructive">
-        <AlertTitle>Could not load files</AlertTitle>
-        <AlertDescription>{result.error}</AlertDescription>
-      </Alert>
-    )
+    return <FilesLoadError message={result.error} />
   }
 
   const files = filesOnMonthDay(result.files ?? [], monthDay)

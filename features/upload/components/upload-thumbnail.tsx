@@ -1,32 +1,12 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { FileIcon, ImageIcon, VideoIcon } from "lucide-react"
 
+import { MediaFallback } from "@/components/media-fallback"
 import { isImageFile, isVideoFile } from "@/features/upload/lib/client"
 
 type UploadThumbnailProps = {
   file: File
-}
-
-function PreviewFallback({
-  isImage,
-  isVideo,
-}: {
-  isImage: boolean
-  isVideo: boolean
-}) {
-  return (
-    <span className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-      {isVideo ? (
-        <VideoIcon className="size-5" />
-      ) : isImage ? (
-        <ImageIcon className="size-5" />
-      ) : (
-        <FileIcon className="size-5" />
-      )}
-    </span>
-  )
 }
 
 export function UploadThumbnail({ file }: UploadThumbnailProps) {
@@ -73,5 +53,5 @@ export function UploadThumbnail({ file }: UploadThumbnailProps) {
     )
   }
 
-  return <PreviewFallback isImage={isImage} isVideo={isVideo} />
+  return <MediaFallback isImage={isImage} isVideo={isVideo} />
 }

@@ -1,4 +1,5 @@
-import type { StoredFile } from "@/features/upload/server/b2"
+import type { StoredFile } from "@/features/files/lib/types"
+import { isImageMedia, isVideoMedia } from "@/lib/media"
 
 export function displayFileName(fileName: string) {
   const baseName = fileName.split("/").pop() || fileName
@@ -106,17 +107,11 @@ export function previewUrl(fileName: string) {
 }
 
 export function isImageContent(file: StoredFile) {
-  return (
-    file.contentType.startsWith("image/") ||
-    /\.(jpe?g|png|gif|webp|heic|heif|bmp|tif?f)$/i.test(file.fileName)
-  )
+  return isImageMedia(file.fileName, file.contentType)
 }
 
 export function isVideoContent(file: StoredFile) {
-  return (
-    file.contentType.startsWith("video/") ||
-    /\.(mov|mp4|m4v|webm)$/i.test(file.fileName)
-  )
+  return isVideoMedia(file.fileName, file.contentType)
 }
 
 export function summarizeFiles(files: StoredFile[]) {

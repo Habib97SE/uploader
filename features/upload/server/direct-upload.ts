@@ -3,7 +3,8 @@ import { assertSameOrigin, jsonError } from "@/features/auth/server/http"
 import {
   buildObjectKey,
   isSafeObjectKey,
-} from "@/features/upload/server/b2"
+} from "@/lib/b2"
+import { isMedia } from "@/lib/media"
 import {
   cancelDirectLargeFile,
   createDirectUploadTarget,
@@ -30,12 +31,7 @@ function normalizeContentType(value: unknown) {
 }
 
 function isAllowedUpload(fileName: string, contentType: string) {
-  if (contentType.startsWith("image/") || contentType.startsWith("video/")) {
-    return true
-  }
-  return /\.(jpe?g|png|gif|webp|heic|heif|bmp|tif?f|mov|mp4|m4v|webm)$/i.test(
-    fileName
-  )
+  return isMedia(fileName, contentType)
 }
 
 async function readJson(request: Request) {

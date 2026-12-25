@@ -2,13 +2,14 @@ import { Suspense } from "react"
 import Link from "next/link"
 
 import { AppHeader } from "@/components/app-header"
+import { MobileActionBar } from "@/components/mobile-action-bar"
 import { Button } from "@/components/ui/button"
 import { RequireAuth } from "@/features/auth/components/require-auth"
 import { FilesBrowser, FilesSkeleton } from "@/features/files"
+import { getBucketDisplayName } from "@/lib/bucket-name"
 
 export default function FilesPage() {
-  const bucketName =
-    process.env.BLACKBLAZE_BUCKET_NAME || "Backblaze B2"
+  const bucketName = getBucketDisplayName()
 
   return (
     <div className="flex min-h-full flex-1 flex-col">
@@ -23,7 +24,7 @@ export default function FilesPage() {
           </RequireAuth>
         </Suspense>
       </main>
-      <div className="fixed inset-x-0 bottom-0 z-20 border-t bg-background/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-md sm:hidden">
+      <MobileActionBar>
         <Button
           className="h-12 w-full cursor-pointer text-base touch-manipulation"
           nativeButton={false}
@@ -31,7 +32,7 @@ export default function FilesPage() {
         >
           Back up more
         </Button>
-      </div>
+      </MobileActionBar>
     </div>
   )
 }

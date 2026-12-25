@@ -14,7 +14,7 @@ import {
   groupFilesByYear,
   monthDayKey,
 } from "@/features/files/lib/display"
-import type { StoredFile } from "@/features/upload/server/b2"
+import type { StoredFile } from "@/features/files/lib/types"
 
 type OnThisDayCardProps = {
   files: StoredFile[]

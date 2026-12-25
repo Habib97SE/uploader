@@ -1,29 +1,19 @@
 import type { UploadItem } from "@/features/upload/lib/types"
 import { readFileTakenAt } from "@/features/upload/lib/taken-at"
-
-export function formatBytes(bytes: number) {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  if (bytes < 1024 * 1024 * 1024) {
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-  }
-  return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`
-}
+import { isImageMedia, isMedia, isVideoMedia } from "@/lib/media"
 
 export const MEDIA_ACCEPT = "image/*,video/*"
 
-const MEDIA_EXTENSION = /\.(jpe?g|png|gif|webp|heic|heif|bmp|tif?f|mov|mp4|m4v|webm)$/i
-
 export function isImageFile(file: File) {
-  return file.type.startsWith("image/") || /\.(jpe?g|png|gif|webp|heic|heif|bmp|tif?f)$/i.test(file.name)
+  return isImageMedia(file.name, file.type)
 }
 
 export function isVideoFile(file: File) {
-  return file.type.startsWith("video/") || /\.(mov|mp4|m4v|webm)$/i.test(file.name)
+  return isVideoMedia(file.name, file.type)
 }
 
 export function isMediaFile(file: File) {
-  return isImageFile(file) || isVideoFile(file) || MEDIA_EXTENSION.test(file.name)
+  return isMedia(file.name, file.type)
 }
 
 export function splitMediaFiles(files: File[]) {

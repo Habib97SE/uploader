@@ -1,20 +1,14 @@
 import { io } from "next/cache"
 
 import { requireSession } from "@/features/auth/server/dal"
-import type { UploadedFile } from "@/features/upload/lib/types"
-import { parseStoredTakenAt } from "@/features/upload/server/taken-at"
+import { parseStoredTakenAt } from "@/lib/taken-at"
 
-type B2Auth = {
+export type B2Auth = {
   authorizationToken: string
   apiUrl: string
   downloadUrl: string
   bucketId: string
   bucketName: string
-}
-
-type B2UploadTarget = {
-  uploadUrl: string
-  authorizationToken: string
 }
 
 type CachedAuth = {
@@ -124,109 +118,41 @@ async function authorizeAccount(): Promise<B2Auth> {
   return auth
 }
 
-async function getUploadTarget(auth: B2Auth): Promise<B2UploadTarget> {
-  const response = await fetch(`${auth.apiUrl}/b2api/v3/b2_get_upload_url`, {
-    method: "POST",
-    headers: {
-      Authorization: auth.authorizationToken,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ bucketId: auth.bucketId }),
-    cache: "no-store",
-  })
-
-  const data = (await response.json()) as {
-    uploadUrl?: string
-    authorizationToken?: string
-    message?: string
-  }
-
-  if (!response.ok || !data.uploadUrl || !data.authorizationToken) {
-    if (response.status === 401) {
-      cachedAuth = null
-    }
-    throw new Error(data.message || "Could not get a Backblaze upload URL")
-  }
-
-  return {
-    uploadUrl: data.uploadUrl,
-    authorizationToken: data.authorizationToken,
-  }
-}
-
-async function postFile(options: {
-  auth: B2Auth
-  objectKey: string
-  contentType: string
-  body: Buffer
-  takenAt: number
-}) {
-  const target = await getUploadTarget(options.auth)
-  return fetch(target.uploadUrl, {
-    method: "POST",
-    headers: {
-      Authorization: target.authorizationToken,
-      "X-Bz-File-Name": encodeB2FileName(options.objectKey),
-      "Content-Type": options.contentType,
-      "Content-Length": String(options.body.byteLength),
-      "X-Bz-Content-Sha1": "do_not_verify",
-      "X-Bz-Info-taken-at": encodeURIComponent(String(options.takenAt)),
-    },
-    body: new Uint8Array(options.body),
-    cache: "no-store",
-  })
-}
-
-export async function uploadToB2(options: {
-  fileName: string
-  contentType: string
-  body: Buffer
-  takenAt: number
-}): Promise<UploadedFile> {
-  const objectKey = buildObjectKey(options.fileName)
-  const contentType = options.contentType || "b2/x-auto"
-
-  let auth = await authorizeAccount()
-  let response = await postFile({
-    auth,
-    objectKey,
-    contentType,
-    body: options.body,
-    takenAt: options.takenAt,
-  })
+export async function requestWithB2Auth(
+  send: (auth: B2Auth) => Promise<Response>
+) {
+  let auth = await getB2Auth()
+  let response = await send(auth)
 
   if (response.status === 401) {
-    cachedAuth = null
-    auth = await authorizeAccount()
-    response = await postFile({
-      auth,
-      objectKey,
-      contentType,
-      body: options.body,
-      takenAt: options.takenAt,
+    clearB2AuthCache()
+    auth = await getB2Auth()
+    response = await send(auth)
+  }
+
+  return response
+}
+
+export async function b2Json<T>(
+  path: string,
+  body:
+    | Record<string, unknown>
+    | ((auth: B2Auth) => Record<string, unknown>)
+) {
+  const response = await requestWithB2Auth((auth) =>
+    fetch(`${auth.apiUrl}/b2api/v3/${path}`, {
+      method: "POST",
+      headers: {
+        Authorization: auth.authorizationToken,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(typeof body === "function" ? body(auth) : body),
+      cache: "no-store",
     })
-  }
+  )
 
-  const data = (await response.json()) as {
-    fileId?: string
-    fileName?: string
-    contentType?: string
-    contentLength?: number
-    uploadTimestamp?: number
-    message?: string
-  }
-
-  if (!response.ok || !data.fileId || !data.fileName) {
-    throw new Error(data.message || "Backblaze upload failed")
-  }
-
-  return {
-    fileId: data.fileId,
-    fileName: data.fileName,
-    contentType: data.contentType || contentType,
-    contentLength: data.contentLength ?? 0,
-    uploadedAt: data.uploadTimestamp ?? Date.now(),
-  }
+  const data = (await response.json()) as T & { message?: string }
+  return { response, data }
 }
 
 export type StoredFile = {
@@ -248,23 +174,22 @@ type B2ListedFile = {
   fileInfo?: Record<string, string>
 }
 
-async function listFileNamesPage(
-  auth: B2Auth,
-  startFileName?: string
-) {
-  const response = await fetch(`${auth.apiUrl}/b2api/v3/b2_list_file_names`, {
-    method: "POST",
-    headers: {
-      Authorization: auth.authorizationToken,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      bucketId: auth.bucketId,
-      maxFileCount: 1000,
-      ...(startFileName ? { startFileName } : {}),
-    }),
-    cache: "no-store",
-  })
+async function listFileNamesPage(startFileName?: string) {
+  const response = await requestWithB2Auth((auth) =>
+    fetch(`${auth.apiUrl}/b2api/v3/b2_list_file_names`, {
+      method: "POST",
+      headers: {
+        Authorization: auth.authorizationToken,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        bucketId: auth.bucketId,
+        maxFileCount: 1000,
+        ...(startFileName ? { startFileName } : {}),
+      }),
+      cache: "no-store",
+    })
+  )
 
   const data = (await response.json()) as {
     files?: B2ListedFile[]
@@ -277,18 +202,11 @@ async function listFileNamesPage(
 
 export async function listB2Files(): Promise<StoredFile[]> {
   await requireSession()
-  let auth = await authorizeAccount()
   let startFileName: string | undefined
   const files: StoredFile[] = []
 
   while (true) {
-    let { response, data } = await listFileNamesPage(auth, startFileName)
-
-    if (response.status === 401) {
-      cachedAuth = null
-      auth = await authorizeAccount()
-      ;({ response, data } = await listFileNamesPage(auth, startFileName))
-    }
+    const { response, data } = await listFileNamesPage(startFileName)
 
     if (!response.ok || !Array.isArray(data.files)) {
       throw new Error(data.message || "Could not list files in Backblaze B2")
@@ -351,14 +269,5 @@ export async function downloadB2File(fileName: string) {
     throw new Error("Invalid file name")
   }
 
-  let auth = await authorizeAccount()
-  let response = await fetchB2File(auth, fileName)
-
-  if (response.status === 401) {
-    cachedAuth = null
-    auth = await authorizeAccount()
-    response = await fetchB2File(auth, fileName)
-  }
-
-  return response
+  return requestWithB2Auth((auth) => fetchB2File(auth, fileName))
 }

@@ -1,4 +1,9 @@
-import { assertSameOrigin, getRequestIp, jsonError } from "@/features/auth/server/http"
+import {
+  assertSameOrigin,
+  authErrorResponse,
+  getRequestIp,
+  jsonError,
+} from "@/features/auth/server/http"
 import {
   assertAuthAllowed,
   recordAuthAttempt,
@@ -26,9 +31,6 @@ export async function POST(request: Request) {
 
     return Response.json({ ok: true })
   } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "Could not start setup"
-    const status = message.includes("Too many") ? 429 : 400
-    return jsonError(message, status)
+    return authErrorResponse(error, "Could not start setup")
   }
 }

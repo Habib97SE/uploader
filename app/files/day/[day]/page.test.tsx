@@ -6,6 +6,7 @@ vi.mock("@/features/auth/components/require-auth", () => ({
 }))
 
 vi.mock("@/features/files", () => ({
+  DayBrowser: () => <div>Day browser</div>,
   FilesSkeleton: () => <div>Files skeleton</div>,
 }))
 

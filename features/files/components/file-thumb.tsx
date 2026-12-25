@@ -1,14 +1,14 @@
 "use client"
 
 import { useState } from "react"
-import { FileIcon, ImageIcon, VideoIcon } from "lucide-react"
 
+import { MediaFallback } from "@/components/media-fallback"
 import {
   isImageContent,
   isVideoContent,
   previewUrl,
 } from "@/features/files/lib/display"
-import type { StoredFile } from "@/features/upload/server/b2"
+import type { StoredFile } from "@/features/files/lib/types"
 
 type FileThumbProps = {
   file: StoredFile
@@ -33,15 +33,5 @@ export function FileThumb({ file }: FileThumbProps) {
     )
   }
 
-  return (
-    <span className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-      {isVideo ? (
-        <VideoIcon className="size-5" />
-      ) : isImage ? (
-        <ImageIcon className="size-5" />
-      ) : (
-        <FileIcon className="size-5" />
-      )}
-    </span>
-  )
+  return <MediaFallback isImage={isImage} isVideo={isVideo} />
 }

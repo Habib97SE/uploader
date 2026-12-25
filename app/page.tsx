@@ -3,10 +3,10 @@ import { Suspense } from "react"
 import { AppHeader } from "@/components/app-header"
 import { RequireAuth } from "@/features/auth/components/require-auth"
 import { UploadDashboard } from "@/features/upload"
+import { getBucketDisplayName } from "@/lib/bucket-name"
 
 export default function Home() {
-  const bucketName =
-    process.env.BLACKBLAZE_BUCKET_NAME || "Backblaze B2"
+  const bucketName = getBucketDisplayName()
 
   return (
     <div className="flex flex-1 flex-col">

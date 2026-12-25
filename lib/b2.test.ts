@@ -6,7 +6,7 @@ import {
   encodeB2FileName,
   isSafeObjectKey,
   sanitizeFileName,
-} from "@/features/upload/server/b2"
+} from "@/lib/b2"
 
 afterEach(() => {
   vi.useRealTimers()

@@ -1,7 +1,7 @@
 /** @vitest-environment node */
 import { describe, expect, test } from "vitest"
 
-import type { StoredFile } from "@/features/upload/server/b2"
+import type { StoredFile } from "@/features/files/lib/types"
 import {
   displayFileName,
   fileDateKey,

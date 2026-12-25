@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { UploadProgress } from "@/features/upload/components/upload-progress"
 import { UploadThumbnail } from "@/features/upload/components/upload-thumbnail"
-import { formatBytes } from "@/features/upload/lib/client"
+import { formatBytes } from "@/lib/format-bytes"
 import type { UploadItem, UploadStatus } from "@/features/upload/lib/types"
 
 type UploadQueueItemProps = {

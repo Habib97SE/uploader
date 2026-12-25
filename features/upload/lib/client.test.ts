@@ -2,7 +2,6 @@ import { afterEach, describe, expect, test, vi } from "vitest"
 
 import {
   createUploadItems,
-  formatBytes,
   isImageFile,
   isMediaFile,
   isVideoFile,
@@ -17,18 +16,6 @@ vi.mock("@/features/upload/lib/taken-at", () => ({
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
-})
-
-describe("formatBytes", () => {
-  test("formats byte sizes for the upload queue", () => {
-    expect(formatBytes(0)).toBe("0 B")
-    expect(formatBytes(512)).toBe("512 B")
-    expect(formatBytes(1023)).toBe("1023 B")
-    expect(formatBytes(1024)).toBe("1.0 KB")
-    expect(formatBytes(2048)).toBe("2.0 KB")
-    expect(formatBytes(5 * 1024 * 1024)).toBe("5.0 MB")
-    expect(formatBytes(1024 * 1024 * 1024)).toBe("1.0 GB")
-  })
 })
 
 describe("media detection", () => {

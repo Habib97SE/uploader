@@ -2,7 +2,7 @@ import { requireApiSession } from "@/features/auth/server/dal"
 import {
   downloadB2File,
   isSafeObjectKey,
-} from "@/features/upload/server"
+} from "@/features/files/server"
 
 export async function GET(request: Request) {
   const unauthorized = await requireApiSession()

@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react"
 import { beforeEach, describe, expect, test, vi } from "vitest"
 
-import type { StoredFile } from "@/features/upload/server/b2"
+import type { StoredFile } from "@/features/files/lib/types"
 
 const listB2Files = vi.fn()
 
@@ -9,7 +9,7 @@ vi.mock("next/cache", () => ({
   io: async () => undefined,
 }))
 
-vi.mock("@/features/upload/server", () => ({
+vi.mock("@/features/files/server", () => ({
   listB2Files: (...args: unknown[]) => listB2Files(...args),
 }))
 

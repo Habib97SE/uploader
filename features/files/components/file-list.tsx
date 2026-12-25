@@ -9,8 +9,8 @@ import {
   groupFilesByYear,
   previewUrl,
 } from "@/features/files/lib/display"
-import { formatBytes } from "@/features/upload/lib/client"
-import type { StoredFile } from "@/features/upload/server/b2"
+import type { StoredFile } from "@/features/files/lib/types"
+import { formatBytes } from "@/lib/format-bytes"
 
 type FileListProps = {
   files: StoredFile[]

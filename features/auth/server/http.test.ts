@@ -8,6 +8,7 @@ import {
 } from "@/test/auth-env"
 import {
   assertSameOrigin,
+  authErrorResponse,
   deviceNameFromUserAgent,
   getRequestIp,
   jsonError,
@@ -29,6 +30,40 @@ describe("jsonError", () => {
 
     expect(response.status).toBe(401)
     await expect(response.json()).resolves.toEqual({ error: "Sign in required" })
+  })
+})
+
+describe("authErrorResponse", () => {
+  test("maps lockouts to 429 and sign-in gates to 401", async () => {
+    const locked = authErrorResponse(
+      new Error("Too many sign-in attempts. Try again later."),
+      "Could not sign in"
+    )
+    expect(locked.status).toBe(429)
+
+    const unsigned = authErrorResponse(
+      new Error("Sign in required"),
+      "Could not start passkey setup"
+    )
+    expect(unsigned.status).toBe(401)
+    await expect(unsigned.json()).resolves.toEqual({
+      error: "Sign in required",
+    })
+  })
+
+  test("uses the route fallback and default status for other failures", async () => {
+    const response = authErrorResponse("nope", "Could not start sign-in", 400)
+    expect(response.status).toBe(400)
+    await expect(response.json()).resolves.toEqual({
+      error: "Could not start sign-in",
+    })
+
+    const unauthorized = authErrorResponse(
+      new Error("Could not verify that passkey"),
+      "Could not sign in",
+      401
+    )
+    expect(unauthorized.status).toBe(401)
   })
 })
 

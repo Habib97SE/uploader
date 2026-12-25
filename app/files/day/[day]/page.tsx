@@ -4,8 +4,8 @@ import Link from "next/link"
 import { AppHeader } from "@/components/app-header"
 import { Button } from "@/components/ui/button"
 import { RequireAuth } from "@/features/auth/components/require-auth"
-import { DayBrowser } from "@/features/files/components/day-browser"
-import { FilesSkeleton } from "@/features/files"
+import { DayBrowser, FilesSkeleton } from "@/features/files"
+import { getBucketDisplayName } from "@/lib/bucket-name"
 
 type DayPageProps = {
   params: Promise<{ day: string }>
@@ -17,8 +17,7 @@ async function DayPageContent({ params }: DayPageProps) {
 }
 
 export default function DayPage({ params }: DayPageProps) {
-  const bucketName =
-    process.env.BLACKBLAZE_BUCKET_NAME || "Backblaze B2"
+  const bucketName = getBucketDisplayName()
 
   return (
     <div className="flex min-h-full flex-1 flex-col">

@@ -5,7 +5,7 @@ import {
   OnThisDayCard,
   todayMonthDay,
 } from "@/features/files/components/on-this-day-card"
-import type { StoredFile } from "@/features/upload/server/b2"
+import type { StoredFile } from "@/features/files/lib/types"
 
 function file(overrides: Partial<StoredFile> = {}): StoredFile {
   return {

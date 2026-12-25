@@ -1,29 +1,16 @@
 /** @vitest-environment node */
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 
-const getB2Auth = vi.fn()
-const clearB2AuthCache = vi.fn()
+vi.mock("next/cache", () => ({
+  io: async () => undefined,
+}))
 
-vi.mock("@/features/upload/server/b2", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/features/upload/server/b2")>()
-  return {
-    ...actual,
-    getB2Auth: (...args: unknown[]) => getB2Auth(...args),
-    clearB2AuthCache: (...args: unknown[]) => clearB2AuthCache(...args),
-  }
-})
-
-const firstAuth = {
+const AUTH = {
   authorizationToken: "token-1",
   apiUrl: "https://api.b2.example",
   downloadUrl: "https://f.b2.example",
   bucketId: "bucket-1",
   bucketName: "gallery",
-}
-
-const secondAuth = {
-  ...firstAuth,
-  authorizationToken: "token-2",
 }
 
 function jsonResponse(body: unknown, status = 200) {
@@ -33,27 +20,55 @@ function jsonResponse(body: unknown, status = 200) {
   })
 }
 
+function authorizeResponse(token = AUTH.authorizationToken) {
+  return jsonResponse({
+    authorizationToken: token,
+    apiInfo: {
+      storageApi: {
+        apiUrl: AUTH.apiUrl,
+        downloadUrl: AUTH.downloadUrl,
+        bucketId: AUTH.bucketId,
+        bucketName: AUTH.bucketName,
+      },
+    },
+  })
+}
+
 beforeEach(() => {
-  getB2Auth.mockReset()
-  clearB2AuthCache.mockReset()
-  getB2Auth.mockResolvedValueOnce(firstAuth).mockResolvedValue(secondAuth)
+  process.env.BLACKBLAZE_BUCKET_KEY_ID = "key-id"
+  process.env.BLACKBLAZE_BUCKET_APPLICATION_KEY = "app-key"
+  process.env.BLACKBLAZE_BUCKET_ID = AUTH.bucketId
+  process.env.BLACKBLAZE_BUCKET_NAME = AUTH.bucketName
 })
 
-afterEach(() => {
+afterEach(async () => {
   vi.unstubAllGlobals()
+  const { clearB2AuthCache } = await import("@/lib/b2")
+  clearB2AuthCache()
 })
 
 describe("b2-direct 401 retry", () => {
   test("retries once after a 401 and returns the upload target", async () => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(jsonResponse({ message: "expired" }, 401))
-      .mockResolvedValueOnce(
-        jsonResponse({
-          uploadUrl: "https://upload.b2.example",
-          authorizationToken: "upload-token",
-        })
-      )
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (String(url).includes("b2_authorize_account")) {
+        return authorizeResponse(
+          fetchMock.mock.calls.filter(([called]) =>
+            String(called).includes("b2_authorize_account")
+          ).length === 1
+            ? "token-1"
+            : "token-2"
+        )
+      }
+
+      const token = (init?.headers as Record<string, string>).Authorization
+      if (token === "token-1") {
+        return jsonResponse({ message: "expired" }, 401)
+      }
+      return jsonResponse({
+        uploadUrl: "https://upload.b2.example",
+        authorizationToken: "upload-token",
+      })
+    })
     vi.stubGlobal("fetch", fetchMock)
 
     const { createDirectUploadTarget } = await import(
@@ -64,23 +79,30 @@ describe("b2-direct 401 retry", () => {
       uploadUrl: "https://upload.b2.example",
       authorizationToken: "upload-token",
     })
-    expect(clearB2AuthCache).toHaveBeenCalledTimes(1)
-    expect(getB2Auth).toHaveBeenCalledTimes(2)
-    expect(fetchMock).toHaveBeenCalledTimes(2)
-    expect(fetchMock.mock.calls[1]?.[1]).toMatchObject({
+    expect(
+      fetchMock.mock.calls.filter(([url]) =>
+        String(url).includes("b2_authorize_account")
+      )
+    ).toHaveLength(2)
+    expect(fetchMock.mock.calls.at(-1)?.[1]).toMatchObject({
       headers: expect.objectContaining({ Authorization: "token-2" }),
     })
   })
 
   test("surfaces the Backblaze error after the retry also fails", async () => {
+    let uploadUrlCalls = 0
     vi.stubGlobal(
       "fetch",
-      vi
-        .fn()
-        .mockResolvedValueOnce(jsonResponse({ message: "expired" }, 401))
-        .mockResolvedValueOnce(
-          jsonResponse({ message: "bucket is missing" }, 400)
-        )
+      vi.fn(async (url: string) => {
+        if (String(url).includes("b2_authorize_account")) {
+          return authorizeResponse()
+        }
+        uploadUrlCalls += 1
+        if (uploadUrlCalls === 1) {
+          return jsonResponse({ message: "expired" }, 401)
+        }
+        return jsonResponse({ message: "bucket is missing" }, 400)
+      })
     )
 
     const { createDirectUploadTarget } = await import(
@@ -91,11 +113,14 @@ describe("b2-direct 401 retry", () => {
   })
 
   test("returns null when file info is missing after a successful retry path", async () => {
-    getB2Auth.mockReset()
-    getB2Auth.mockResolvedValue(firstAuth)
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockResolvedValue(jsonResponse({ message: "not found" }, 404))
+      vi.fn(async (url: string) => {
+        if (String(url).includes("b2_authorize_account")) {
+          return authorizeResponse()
+        }
+        return jsonResponse({ message: "not found" }, 404)
+      })
     )
 
     const { getDirectFileInfo } = await import(

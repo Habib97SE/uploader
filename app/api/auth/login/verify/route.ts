@@ -1,6 +1,10 @@
 import type { AuthenticationResponseJSON } from "@simplewebauthn/server"
 
-import { assertSameOrigin, getRequestIp, jsonError } from "@/features/auth/server/http"
+import {
+  assertSameOrigin,
+  authErrorResponse,
+  getRequestIp,
+} from "@/features/auth/server/http"
 import {
   assertAuthAllowed,
   recordAuthAttempt,
@@ -19,9 +23,6 @@ export async function POST(request: Request) {
     return Response.json({ ok: true })
   } catch (error) {
     await recordAuthAttempt(ip, false).catch(() => undefined)
-    const message =
-      error instanceof Error ? error.message : "Could not sign in"
-    const status = message.includes("Too many") ? 429 : 401
-    return jsonError(message, status)
+    return authErrorResponse(error, "Could not sign in", 401)
   }
 }

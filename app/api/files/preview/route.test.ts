@@ -8,8 +8,8 @@ vi.mock("@/features/auth/server/dal", () => ({
   requireApiSession: (...args: unknown[]) => requireApiSession(...args),
 }))
 
-vi.mock("@/features/upload/server", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/features/upload/server")>()
+vi.mock("@/features/files/server", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/features/files/server")>()
   return {
     ...actual,
     downloadB2File: (...args: unknown[]) => downloadB2File(...args),

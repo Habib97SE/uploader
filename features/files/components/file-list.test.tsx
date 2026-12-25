@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react"
 import { describe, expect, test } from "vitest"
 
 import { FileList } from "@/features/files/components/file-list"
-import type { StoredFile } from "@/features/upload/server/b2"
+import type { StoredFile } from "@/features/files/lib/types"
 
 function file(overrides: Partial<StoredFile> = {}): StoredFile {
   return {

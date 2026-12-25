@@ -51,7 +51,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   vi.unstubAllGlobals()
-  const { clearB2AuthCache } = await import("@/features/upload/server/b2")
+  const { clearB2AuthCache } = await import("@/lib/b2")
   clearB2AuthCache()
 })
 
@@ -60,7 +60,7 @@ describe("listB2Files", () => {
     requireSession.mockRejectedValue(new Error("NEXT_REDIRECT"))
     const fetchMock = vi.fn()
     vi.stubGlobal("fetch", fetchMock)
-    const { listB2Files } = await import("@/features/upload/server/b2")
+    const { listB2Files } = await import("@/lib/b2")
 
     await expect(listB2Files()).rejects.toThrow("NEXT_REDIRECT")
     expect(fetchMock).not.toHaveBeenCalled()
@@ -109,7 +109,7 @@ describe("listB2Files", () => {
       })
     )
 
-    const { listB2Files } = await import("@/features/upload/server/b2")
+    const { listB2Files } = await import("@/lib/b2")
     const files = await listB2Files()
 
     expect(files.map((file) => file.fileId)).toEqual(["old", "new"])
@@ -145,7 +145,7 @@ describe("listB2Files", () => {
     })
     vi.stubGlobal("fetch", fetchMock)
 
-    const { listB2Files } = await import("@/features/upload/server/b2")
+    const { listB2Files } = await import("@/lib/b2")
     await expect(listB2Files()).resolves.toEqual([])
     expect(
       fetchMock.mock.calls.filter(([url]) =>
@@ -159,7 +159,7 @@ describe("downloadB2File", () => {
   test("requires a session and rejects unsafe keys", async () => {
     const fetchMock = vi.fn()
     vi.stubGlobal("fetch", fetchMock)
-    const { downloadB2File } = await import("@/features/upload/server/b2")
+    const { downloadB2File } = await import("@/lib/b2")
 
     requireSession.mockRejectedValueOnce(new Error("NEXT_REDIRECT"))
     await expect(
@@ -187,7 +187,7 @@ describe("downloadB2File", () => {
       })
     )
 
-    const { downloadB2File } = await import("@/features/upload/server/b2")
+    const { downloadB2File } = await import("@/lib/b2")
     const response = await downloadB2File("2024-06-15/1-holiday photo.jpg")
 
     expect(response.status).toBe(200)

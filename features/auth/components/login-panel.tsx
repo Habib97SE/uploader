@@ -1,6 +1,6 @@
 "use client"
 
-import { startAuthentication, startRegistration } from "@simplewebauthn/browser"
+import { startAuthentication } from "@simplewebauthn/browser"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 
@@ -13,16 +13,13 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import { RecoveryCodeList } from "@/features/auth/components/recovery-codes"
+import { readError, registerPasskey } from "@/features/auth/lib/client"
 
 type Status = {
   configured: boolean
   signedIn: boolean
   setupAccess: boolean
-}
-
-async function readError(response: Response) {
-  const data = (await response.json().catch(() => null)) as { error?: string } | null
-  return data?.error || "Something went wrong"
 }
 
 export function LoginPanel() {
@@ -72,21 +69,7 @@ export function LoginPanel() {
     setBusy(true)
     setError(null)
     try {
-      const optionsResponse = await fetch("/api/auth/register/options", {
-        method: "POST",
-      })
-      if (!optionsResponse.ok) throw new Error(await readError(optionsResponse))
-      const optionsJSON = await optionsResponse.json()
-      const attestation = await startRegistration({ optionsJSON })
-      const verifyResponse = await fetch("/api/auth/register/verify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(attestation),
-      })
-      if (!verifyResponse.ok) throw new Error(await readError(verifyResponse))
-      const result = (await verifyResponse.json()) as {
-        recoveryCodes: string[] | null
-      }
+      const result = await registerPasskey()
       if (result.recoveryCodes?.length) {
         setRecoveryCodes(result.recoveryCodes)
         return
@@ -158,13 +141,7 @@ export function LoginPanel() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <ul className="grid gap-2 font-mono text-sm">
-            {recoveryCodes.map((code) => (
-              <li key={code} className="rounded-lg bg-muted px-3 py-2">
-                {code}
-              </li>
-            ))}
-          </ul>
+          <RecoveryCodeList codes={recoveryCodes} />
           <Button
             className="h-11 w-full cursor-pointer touch-manipulation"
             onClick={() => {

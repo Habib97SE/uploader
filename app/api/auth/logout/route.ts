@@ -1,4 +1,7 @@
-import { assertSameOrigin, jsonError } from "@/features/auth/server/http"
+import {
+  assertSameOrigin,
+  authErrorResponse,
+} from "@/features/auth/server/http"
 import {
   destroyAllSessions,
   destroyCurrentSession,
@@ -15,8 +18,6 @@ export async function POST(request: Request) {
     }
     return Response.json({ ok: true })
   } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "Could not sign out"
-    return jsonError(message, 400)
+    return authErrorResponse(error, "Could not sign out")
   }
 }

@@ -6,6 +6,21 @@ export function jsonError(message: string, status: number) {
   return Response.json({ error: message }, { status })
 }
 
+export function authErrorResponse(
+  error: unknown,
+  fallback: string,
+  defaultStatus = 400
+) {
+  const message = error instanceof Error ? error.message : fallback
+  if (message.includes("Too many")) {
+    return jsonError(message, 429)
+  }
+  if (message === "Sign in required") {
+    return jsonError(message, 401)
+  }
+  return jsonError(message, defaultStatus)
+}
+
 export function getRequestIp(request: Request) {
   const forwarded = request.headers.get("x-forwarded-for")
   if (forwarded) {

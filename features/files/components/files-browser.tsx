@@ -1,6 +1,5 @@
 import { io } from "next/cache"
 
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import {
   Card,
   CardContent,
@@ -10,38 +9,21 @@ import {
 } from "@/components/ui/card"
 import { FileList } from "@/features/files/components/file-list"
 import { FileStats } from "@/features/files/components/file-stats"
+import { FilesLoadError } from "@/features/files/components/files-load-error"
 import { MonthRail } from "@/features/files/components/month-rail"
 import {
   OnThisDayCard,
   todayMonthDay,
 } from "@/features/files/components/on-this-day-card"
 import { listMonthKeys } from "@/features/files/lib/display"
-import { listB2Files } from "@/features/upload/server"
-import type { StoredFile } from "@/features/upload/server/b2"
-
-async function loadFiles(): Promise<
-  { files: StoredFile[]; error?: undefined } | { files?: undefined; error: string }
-> {
-  try {
-    return { files: await listB2Files() }
-  } catch (error) {
-    return {
-      error: error instanceof Error ? error.message : "Could not load files",
-    }
-  }
-}
+import { loadFiles } from "@/features/files/lib/load-files"
 
 export async function FilesBrowser() {
   await io()
   const result = await loadFiles()
 
   if (result.error) {
-    return (
-      <Alert variant="destructive">
-        <AlertTitle>Could not load files</AlertTitle>
-        <AlertDescription>{result.error}</AlertDescription>
-      </Alert>
-    )
+    return <FilesLoadError message={result.error} />
   }
 
   const files = result.files ?? []
