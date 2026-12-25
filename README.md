@@ -23,7 +23,7 @@ Open [http://localhost:3000](http://localhost:3000). First visit `/login`, enter
 | `npm run build` | Production build |
 | `npm run start` | Serve the production build |
 | `npm run lint` | ESLint |
-| `npm run typecheck` | TypeScript (`tsc --noEmit`) |
+| `npm run typecheck` | Generate Next.js route types, then `tsc --noEmit` |
 | `npm run test:run` | Unit and component tests |
 | `npm run test:e2e` | Playwright suites |
 

@@ -107,7 +107,7 @@ First visit:
 | `npm run build` | Production build |
 | `npm run start` | Serve the production build |
 | `npm run lint` | ESLint |
-| `npm run typecheck` | TypeScript (`tsc --noEmit`) |
+| `npm run typecheck` | Generate Next.js route types, then `tsc --noEmit` |
 | `npm test` | Vitest watch mode |
 | `npm run test:run` | Vitest once |
 | `npm run test:e2e` | Playwright: main suite, auth suite, files-error suite |

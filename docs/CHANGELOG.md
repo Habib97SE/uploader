@@ -15,6 +15,7 @@ Format: newest first. Dates are commit dates from the repository history.
 ### Changed
 
 - Vercel Git auto-deploy is disabled. A failed CI run does not publish a new deployment.
+- `npm run typecheck` runs `next typegen` first so `LayoutProps` exists on a clean checkout.
 
 ## [0.1.0] — 2026-12-25
 
