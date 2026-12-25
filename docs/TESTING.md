@@ -22,6 +22,7 @@ npm run test:run      # Vitest once
 npm run test:e2e      # all three Playwright configs, sequential
 npm run test:e2e:ui   # Playwright UI, main config only
 npm run lint
+npm run typecheck
 ```
 
 First Playwright run:
@@ -83,7 +84,7 @@ Approximate coverage today: about 60 Vitest files and 6 Playwright specs (naviga
 - `BLACKBLAZE_AUTHORIZE_URL` empty so listing fails
 - Expects “Could not load files”
 
-When `CI` is set, Playwright forbids `test.only`, retries twice, and uses the GitHub reporter. Local runs (`CI` unset) use the list reporter and no retries. Vercel does not run this suite.
+When `CI` is set, Playwright forbids `test.only`, retries twice, and uses the GitHub reporter. Local runs (`CI` unset) use the list reporter and no retries. GitHub Actions runs this suite on every pull request and `main` push. A failure blocks the Vercel deploy.
 
 ## Writing tests
 

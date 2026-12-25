@@ -1,34 +1,38 @@
 # Deployment guide
 
-Production runs on **Vercel**. There is no separate CI server and no GitHub Actions workflow. Delivery is Vercel’s Git integration: a push to the connected repository builds the Next.js app and publishes it.
+Production runs on **Vercel**. GitHub Actions is the CI/CD gate: a push or pull request must pass audit, lint, typecheck, unit tests, the production build, and Playwright before anything is uploaded to Vercel.
 
-Quality checks (`lint`, Vitest, Playwright) run on the developer machine before push. Vercel’s build is the deploy gate: if `next build` fails, the deployment does not go live.
+`vercel.json` sets `git.deploymentEnabled` to `false`, so Vercel’s Git integration no longer deploys on push. GitHub Actions builds with the Vercel CLI and uploads the prebuilt output. If any required check fails, the deploy jobs do not run and production stays on the last successful deployment.
 
-The app does not need a Dockerfile or `vercel.json`. Production configuration in code assumes HTTPS and a hosted Turso database.
+Quality checks still work on the developer machine. CI is the release gate.
 
 ## Infrastructure
 
 | Component | Role |
 | --- | --- |
-| Vercel | Build, HTTPS, production and preview deployments |
-| GitHub `Habib97SE/uploader` | Source of truth; Vercel deploys from this repo |
+| GitHub Actions | Lint, typecheck, Vitest, Playwright, `npm audit`, gated Vercel deploys |
+| Vercel | HTTPS hosting, production and preview deployments |
+| GitHub `Habib97SE/uploader` | Source of truth |
 | Turso (libSQL) | Auth database (required; Vercel cannot use a local SQLite file) |
 | Backblaze B2 | Private media bucket |
 | Custom domain | Must match WebAuthn RP ID and origin |
 
-This is a single-owner personal deployment. Treat the hostname, B2 key, Turso token, and auth secrets as production credentials.
+This is a single-owner personal deployment. Treat the hostname, B2 key, Turso token, auth secrets, and `VERCEL_TOKEN` as production credentials.
 
 ## What “CI/CD” means here
 
 | Step | Where it happens |
 | --- | --- |
-| Lint, unit tests, e2e | Local machine (`npm run lint`, `npm run test:run`, `npm run test:e2e`) |
-| Production build | Vercel, on each Git push |
-| Preview deploy | Vercel, for non-production branches and pull requests |
-| Production deploy | Vercel, when the production branch updates (usually `main`) |
+| Dependency audit (`npm audit --audit-level=high`) | GitHub Actions on every PR and `main` push |
+| Lint, typecheck, unit tests, `next build` | GitHub Actions |
+| Playwright | GitHub Actions |
+| Preview deploy | GitHub Actions, after checks pass, for same-repo pull requests |
+| Production deploy | GitHub Actions, after checks pass, on `main` |
 | Rollback | Vercel dashboard: promote a previous successful deployment |
 
-Vercel does **not** run Vitest or Playwright unless a separate check is added later. A green Vercel deploy only means the Next.js build succeeded.
+A high or critical npm advisory fails the audit job. Failed audit, tests, lint, typecheck, build, or e2e skip both preview and production deploys.
+
+Moderate and low advisories do not fail CI. Dependabot opens weekly PRs for npm and GitHub Actions updates.
 
 ## Release procedure
 
@@ -36,6 +40,7 @@ Vercel does **not** run Vitest or Playwright unless a separate check is added la
 
 ```bash
 npm run lint
+npm run typecheck
 npm run test:run
 npm run build
 ```
@@ -47,27 +52,40 @@ npx playwright install   # once
 npm run test:e2e
 ```
 
-2. Push to GitHub.
-3. Wait for the Vercel deployment to finish. Open the deployment URL.
+2. Open a pull request, or push to `main`.
+3. Wait for the **CI** workflow. Production deploys only if every required job is green.
 4. Smoke-test production (or the preview, if that is the target):
    - signed-out `/` redirects to `/login`
    - `GET /api/auth/status` returns JSON
    - after sign-in, `/files` loads and one preview opens
 
-Do not deploy from a dirty working tree. Keep Turso and B2 credentials in Vercel environment variables, not in git.
+Do not deploy from a dirty working tree. Keep Turso and B2 credentials in Vercel environment variables, not in git. Keep the Vercel CLI token in GitHub Actions secrets.
 
-## First-time Vercel setup
+If CI is red, production is unchanged. Fix the failure and push again. A newly published high advisory can fail audit with no app change; bump or replace the affected package, then rerun.
 
-1. Import `Habib97SE/uploader` into Vercel.
+## First-time Vercel and GitHub setup
+
+1. Import `Habib97SE/uploader` into Vercel if it is not already linked.
 2. Framework preset: Next.js. Install: `npm install`. Build: `npm run build`. Output: default.
 3. Set the production branch to `main`.
-4. Create a Turso database. Add the production environment variables below for **Production**. Add Preview values only if preview URLs should use real B2/Turso.
-5. Attach the production domain.
-6. Set `WEBAUTHN_RP_ID` to that hostname and `WEBAUTHN_ORIGIN` to `https://<that-hostname>`.
-7. Redeploy so the new env vars apply.
-8. Open `/login` and complete setup with `AUTH_SETUP_SECRET`. Save the recovery codes offline.
+4. Confirm `vercel.json` disables Git deployments (`git.deploymentEnabled: false`).
+5. Create a Turso database. Add the production environment variables below for **Production**. Add Preview values only if preview URLs should use real B2/Turso.
+6. Attach the production domain.
+7. Set `WEBAUTHN_RP_ID` to that hostname and `WEBAUTHN_ORIGIN` to `https://<that-hostname>`.
+8. Create a Vercel access token scoped to this project if possible.
+9. In GitHub, add Actions secrets:
+   - `VERCEL_TOKEN`
+   - `VERCEL_ORG_ID` (`team_HB0WJsUUlvAaE9FRXavmOnRd` for the linked team)
+   - `VERCEL_PROJECT_ID` (`prj_5XWf1Funmshn61iQ0nk1jW2HpRze`)
+10. Optional: create GitHub environments named `preview` and `production`, and restrict `production` to `main`.
+11. Push this CI configuration. The first green `main` run deploys production through Actions.
+12. Open `/login` and complete setup with `AUTH_SETUP_SECRET`. Save the recovery codes offline.
+
+Add the GitHub secrets **before** the commit that disables Git deployments lands on `main`. Otherwise Vercel will stop auto-deploying and Actions will be unable to deploy until the secrets exist.
 
 Vercel sets `VERCEL=1`. That disables the e2e auth bypass. A `file:` Turso URL fails with `Vercel auth storage must use a hosted Turso database`.
+
+`next build` in the quality job does not need production secrets. The deploy jobs pull Production or Preview env from Vercel before `vercel build`.
 
 ## Environment (Vercel)
 
@@ -108,7 +126,17 @@ Generate secrets:
 openssl rand -base64 32
 ```
 
-`next build` on Vercel needs the same auth and B2 variables the runtime needs if a route is evaluated during build. Set them on the project before the first production deploy.
+`vercel build` on the GitHub runner needs the same auth and B2 variables the runtime needs if a route is evaluated during build. Those values come from `vercel pull`, so they must already be set on the Vercel project.
+
+## GitHub Actions secrets
+
+| Secret | Purpose |
+| --- | --- |
+| `VERCEL_TOKEN` | Authenticates the Vercel CLI on the runner |
+| `VERCEL_ORG_ID` | Team or account that owns the Vercel project |
+| `VERCEL_PROJECT_ID` | Project to deploy |
+
+The workflow reads `VERCEL_TOKEN` from the environment, not from a `--token` flag.
 
 ## Backblaze B2 setup
 
@@ -128,15 +156,17 @@ If the key is not restricted to one bucket, set `BLACKBLAZE_BUCKET_ID` (and name
 4. Confirm a signed-out request to `/` redirects to `/login`.
 5. Confirm `POST /api/upload` returns 410.
 6. Confirm security headers on the production response (`Content-Security-Policy`, `Strict-Transport-Security`).
+7. Confirm a failing CI run does not create a new production deployment.
 
 ## Rollback
 
-- **App:** in Vercel, open Deployments, select the last good production deployment, and promote it. Git can stay on the bad commit until a fix is pushed.
+- **App:** in Vercel, open Deployments, select the last good production deployment, and promote it. Git can stay on the bad commit until a fix is pushed. The next green `main` run deploys again.
 - **Auth DB:** schema is additive `IF NOT EXISTS` only; rolling back the app does not require a down migration today.
 - **B2 objects:** deploys do not mutate historical objects. Delete bad uploads in the B2 console if needed.
 - **Secrets:** rotating B2 keys or session secrets is independent of app rollback. See [Runbook](./RUNBOOK.md).
+- **Vercel token:** revoke and replace `VERCEL_TOKEN` in GitHub if it leaks. Existing deployments stay up.
 
-Redeploying after an env-var change is required; Vercel does not always apply new secrets to an already-built deployment.
+Redeploying after an env-var change is required. Use **workflow_dispatch** on `main`, or push a commit, so Actions rebuilds with the new Vercel env. Promoting an old deployment does not pick up new secrets.
 
 ## Configuration drift to watch
 
@@ -148,3 +178,5 @@ Redeploying after an env-var change is required; Vercel does not always apply ne
 | Uploads blocked in browser | CSP or B2 network path |
 | Session cookie missing | Site not on HTTPS (`__Host-` cookies) |
 | Preview login fails | Preview host not listed in `WEBAUTHN_ORIGIN` |
+| Push to `main` does not deploy | CI failed, or `VERCEL_*` secrets missing |
+| Vercel still deploys on every push | `vercel.json` not on the default branch, or Git deployments re-enabled |

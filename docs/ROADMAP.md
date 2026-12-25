@@ -9,7 +9,7 @@ Planned work after the current v0.1.0 gallery. Order is priority, not a calendar
 | Turso backup schedule | Auth DB is not backed up by the app |
 | B2 versioning or replica | Media DR depends on B2 configuration |
 
-Production deploys already go through Vercel Git integration. Automated lint/test on every push is optional; it is not required for the current host.
+Production deploys go through GitHub Actions, then Vercel. A failed audit or test blocks the release.
 
 ## Next (owner safety)
 

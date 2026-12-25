@@ -79,7 +79,7 @@ Git is the backup for application source.
 
 ### A. App host lost, data intact
 
-1. Redeploy from git with the same env (Deployment guide).
+1. Redeploy from git with the same env. Push to `main` or run the CI workflow; see the Deployment guide.
 2. Confirm WebAuthn origin still matches the hostname.
 3. Owner signs in with an existing passkey.
 4. Confirm `/files` lists B2 objects.

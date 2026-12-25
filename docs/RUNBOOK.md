@@ -27,6 +27,13 @@ There is no dedicated health endpoint. `/api/auth/status` is the lightest applic
 
 ## Common failures
 
+### Push to `main` did not update production
+
+1. Open the GitHub Actions **CI** run for that commit.
+2. If audit, quality, or Playwright failed, production was left unchanged. Fix the failure and push again.
+3. If checks passed and **Deploy production** failed, confirm `VERCEL_TOKEN`, `VERCEL_ORG_ID`, and `VERCEL_PROJECT_ID` exist in GitHub Actions secrets.
+4. Confirm `vercel.json` on `main` still sets `git.deploymentEnabled` to `false`. Git pushes no longer deploy by themselves.
+
 ### Cannot open the site / 500 on every page
 
 1. Confirm the process is running and TLS is valid.

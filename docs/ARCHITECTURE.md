@@ -141,7 +141,7 @@ Details: [Security](./SECURITY.md).
 
 ## Process model
 
-- Production runs on Vercel. Local development uses `next dev`.
+- Production runs on Vercel. GitHub Actions is the deploy gate. Local development uses `next dev`.
 - In-memory B2 auth cache is per process; a 401 from B2 clears it.
 - SQLite file mode is for local and tests only.
 - Horizontal scale requires a shared Turso database so sessions and challenges work on every instance.

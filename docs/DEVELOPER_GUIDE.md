@@ -17,6 +17,8 @@ How to work in this repository without fighting the architecture.
 | TypeScript | `tsconfig.json`, `strict`, `@/*` → repo root |
 | ESLint | `eslint.config.mjs` (Next core-web-vitals + TS) |
 | Unit tests | `vitest.config.mts`, jsdom |
+| Typecheck | `npm run typecheck` |
+| CI | `.github/workflows/ci.yml` |
 | E2E | `playwright.config.ts`, `playwright.auth.config.ts`, `playwright.error.config.ts` |
 | CSS | Tailwind 4 via `app/globals.css` |
 | UI primitives | `components/ui/*` (shadcn) |
@@ -31,12 +33,14 @@ npm install
 npm run dev
 ```
 
-Useful checks before a change is done. Vercel only runs `next build`, so these local checks are the real test gate before push:
+Useful checks before a change is done. GitHub Actions runs the same gate on every pull request and `main` push, then deploys only if it passes:
 
 ```bash
 npm run lint
+npm run typecheck
 npm run test:run
 npm run build
+npm audit --audit-level=high
 ```
 
 Run Playwright when behavior spans the browser, cookies, or B2 listing:

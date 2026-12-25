@@ -107,6 +107,7 @@ First visit:
 | `npm run build` | Production build |
 | `npm run start` | Serve the production build |
 | `npm run lint` | ESLint |
+| `npm run typecheck` | TypeScript (`tsc --noEmit`) |
 | `npm test` | Vitest watch mode |
 | `npm run test:run` | Vitest once |
 | `npm run test:e2e` | Playwright: main suite, auth suite, files-error suite |
@@ -120,7 +121,7 @@ npx playwright install
 
 ## Production notes
 
-- Deploy with Vercel Git integration. There is no separate CI workflow; run lint and tests locally before push.
+- Deploy through GitHub Actions after audit, lint, typecheck, unit tests, build, and Playwright pass. Vercel Git auto-deploy is off.
 - Use a hosted Turso URL. The app refuses a `file:` database when `VERCEL` is set, and requires `TURSO_DATABASE_URL` in production.
 - Set `WEBAUTHN_RP_ID` to the production hostname and `WEBAUTHN_ORIGIN` to the exact HTTPS origin.
 - Production cookies use the `__Host-` prefix and `Secure`.

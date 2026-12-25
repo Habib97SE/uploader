@@ -16,4 +16,4 @@ Use Next.js 16 App Router with React Server Components for pages, route handlers
 - One deployable serves UI and API.
 - Auth cookies and `server-only` modules stay on the server.
 - Caching defaults must be treated carefully so gallery data is not statically reused across users or time.
-- Production hosting is Vercel Git integration.
+- Production hosting is Vercel. Deploys are gated by GitHub Actions (ADR 0010).

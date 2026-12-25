@@ -4,6 +4,18 @@ All notable product and technical changes to Gallery backup (`uploader`).
 
 Format: newest first. Dates are commit dates from the repository history.
 
+## Unreleased
+
+### Added
+
+- GitHub Actions CI: dependency audit (fails on high/critical), lint, typecheck, Vitest, Playwright, and production build.
+- Vercel preview and production deploys from Actions after those checks pass.
+- Dependabot updates for npm and GitHub Actions.
+
+### Changed
+
+- Vercel Git auto-deploy is disabled. A failed CI run does not publish a new deployment.
+
 ## [0.1.0] — 2026-12-25
 
 ### Changed

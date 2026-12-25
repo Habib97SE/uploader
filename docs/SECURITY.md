@@ -119,6 +119,11 @@ This is not a WAF. Pair with platform DDoS protection if the hostname is public.
 - `.env`, `.env.production`, and other `.env*` files are gitignored; `.env.example` is tracked and empty of secrets.
 - Do not log B2 upload tokens, cookies, or recovery codes.
 - Bucket key name in `.env.example` is unused; the secret that matters is `BLACKBLAZE_BUCKET_APPLICATION_KEY`.
+- GitHub Actions stores `VERCEL_TOKEN`, `VERCEL_ORG_ID`, and `VERCEL_PROJECT_ID`. The token can create deployments; treat it like a production credential.
+
+## Dependency audit
+
+CI runs `npm audit --audit-level=high` on every pull request and `main` push. A high or critical advisory fails the workflow and skips the Vercel deploy. Dependabot opens weekly update PRs for npm packages and GitHub Actions.
 
 ## Known limitations
 
@@ -141,6 +146,7 @@ This is not a WAF. Pair with platform DDoS protection if the hostname is public.
 7. Recovery codes stored offline.
 8. Second passkey on a backup device.
 9. Confirm signed-out preview returns 401.
+10. Confirm GitHub Actions secrets are set and a red CI run does not deploy.
 
 ## Incident contacts
 
