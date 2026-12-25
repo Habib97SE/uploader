@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vit
 
 import { cookieStoreMock } from "@/test/cookie-jar"
 import {
+  ageSessions,
   createTempAuthDb,
   removeTempAuthDb,
   resetAuthState,
@@ -102,5 +103,30 @@ describe("POST /api/auth/recovery", () => {
     expect(response.status).toBe(200)
     expect(payload.ok).toBe(true)
     expect(payload.recoveryCodes).toHaveLength(8)
+  })
+
+  test("needs a recent sign-in to rotate recovery codes", async () => {
+    const { createSession } = await import("@/features/auth/server/session")
+    const { POST } = await import("@/app/api/auth/recovery/route")
+
+    await createSession("Mac")
+    await ageSessions()
+    const response = await POST(recoveryRequest({ rotate: true }))
+
+    expect(response.status).toBe(403)
+    await expect(response.json()).resolves.toMatchObject({
+      code: "reauth_required",
+    })
+  })
+
+  test("does not count foreign-origin requests as failed attempts", async () => {
+    const { getAuthDb } = await import("@/features/auth/server/db")
+    const { POST } = await import("@/app/api/auth/recovery/route")
+
+    await POST(recoveryRequest({ code: "x" }, "https://evil.example"))
+
+    const db = await getAuthDb()
+    const attempts = await db.execute("SELECT id FROM auth_attempts")
+    expect(attempts.rows).toHaveLength(0)
   })
 })

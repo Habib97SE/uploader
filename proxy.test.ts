@@ -77,6 +77,39 @@ describe("proxy", () => {
     expect(config.matcher[0]).toContain("favicon.ico")
   })
 
+  test("sends image-like nested paths through the login gate", () => {
+    const pattern = new RegExp(`^${config.matcher[0]}$`)
+
+    expect(pattern.test("/files/day/x.png")).toBe(true)
+    expect(pattern.test("/api/files/preview")).toBe(true)
+    expect(pattern.test("/next.svg")).toBe(false)
+    expect(pattern.test("/_next/static/chunks/main.js")).toBe(false)
+  })
+
+  test("gives every page a fresh script nonce", () => {
+    setEnv("NODE_ENV", "production")
+    const policies = [1, 2].map(
+      () =>
+        proxy(requestFor("/login")).headers.get("content-security-policy") ?? ""
+    )
+    const scriptSources = policies.map(
+      (policy) => policy.split("; ").find((part) => part.startsWith("script-src"))!
+    )
+
+    expect(scriptSources[0]).toMatch(/'nonce-[\w+/=]+'/)
+    expect(scriptSources[0]).not.toContain("unsafe-")
+    expect(scriptSources[0]).not.toBe(scriptSources[1])
+  })
+
+  test("never allows script in API responses", () => {
+    const policy = proxy(
+      requestFor("/api/files/preview", "gallery_session=abc")
+    ).headers.get("content-security-policy")
+
+    expect(policy).toContain("default-src 'none'")
+    expect(policy).not.toContain("script-src")
+  })
+
   test("lets E2E runs through without a session cookie", () => {
     setEnv("E2E_AUTH_BYPASS", "1")
     setEnv("NODE_ENV", "development")

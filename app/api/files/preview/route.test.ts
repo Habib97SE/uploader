@@ -96,4 +96,25 @@ describe("GET /api/files/preview", () => {
     expect(response.headers.get("cache-control")).toBe("private, max-age=60")
     await expect(response.text()).resolves.toBe("image-bytes")
   })
+
+  test.each(["image/svg+xml", "text/html", "application/pdf", ""])(
+    "downloads a stored %j file instead of displaying it",
+    async (contentType) => {
+      downloadB2File.mockResolvedValue(
+        new Response("<svg/>", { headers: { "content-type": contentType } })
+      )
+      const { GET } = await import("@/app/api/files/preview/route")
+
+      const response = await GET(
+        new Request(
+          "http://localhost:3000/api/files/preview?fileName=2024-06-15/1-x.svg"
+        )
+      )
+
+      expect(response.headers.get("content-disposition")).toBe("attachment")
+      expect(response.headers.get("content-type")).toBe(
+        "application/octet-stream"
+      )
+    }
+  )
 })

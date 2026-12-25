@@ -1,4 +1,3 @@
-import { requireApiSession } from "@/features/auth/server/dal"
 import {
   assertSameOrigin,
   authErrorResponse,
@@ -8,37 +7,44 @@ import {
   assertAuthAllowed,
   recordAuthAttempt,
 } from "@/features/auth/server/rate-limit"
+import { requireRecentSignIn } from "@/features/auth/server/session"
 import {
   consumeRecoveryCode,
   replaceRecoveryCodes,
 } from "@/features/auth/server/webauthn"
 
+const FALLBACK = "Could not use that recovery code"
+
 export async function POST(request: Request) {
   const ip = getRequestIp(request)
+  let code = ""
 
+  // Failures before a code is checked must not count against the IP.
   try {
     assertSameOrigin(request)
     const body = (await request.json()) as {
-      code?: string
+      code?: unknown
       rotate?: boolean
     }
 
     if (body.rotate) {
-      const unauthorized = await requireApiSession()
-      if (unauthorized) return unauthorized
+      await requireRecentSignIn()
       const recoveryCodes = await replaceRecoveryCodes()
       return Response.json({ ok: true, recoveryCodes })
     }
 
     await assertAuthAllowed(ip)
-    await consumeRecoveryCode(
-      body.code || "",
-      request.headers.get("user-agent")
-    )
+    code = typeof body.code === "string" ? body.code : ""
+  } catch (error) {
+    return authErrorResponse(error, FALLBACK, 401)
+  }
+
+  try {
+    await consumeRecoveryCode(code, request.headers.get("user-agent"))
     await recordAuthAttempt(ip, true)
     return Response.json({ ok: true })
   } catch (error) {
     await recordAuthAttempt(ip, false).catch(() => undefined)
-    return authErrorResponse(error, "Could not use that recovery code", 401)
+    return authErrorResponse(error, FALLBACK, 401)
   }
 }

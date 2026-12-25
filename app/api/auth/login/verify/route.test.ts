@@ -1,6 +1,7 @@
 /** @vitest-environment node */
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest"
 
+import { AuthError } from "@/features/auth/server/errors"
 import {
   createTempAuthDb,
   removeTempAuthDb,
@@ -28,12 +29,15 @@ beforeEach(async () => {
   verifyAuthentication.mockReset()
 })
 
-function verifyRequest(ip = "203.0.113.44") {
+function verifyRequest(
+  ip = "203.0.113.44",
+  origin = "http://localhost:3000"
+) {
   return new Request("http://localhost:3000/api/auth/login/verify", {
     method: "POST",
     headers: {
       "content-type": "application/json",
-      origin: "http://localhost:3000",
+      origin,
       "x-forwarded-for": ip,
       "user-agent": "Mozilla/5.0",
     },
@@ -44,7 +48,7 @@ function verifyRequest(ip = "203.0.113.44") {
 describe("POST /api/auth/login/verify", () => {
   test("records a failed attempt when passkey verification fails", async () => {
     verifyAuthentication.mockRejectedValue(
-      new Error("Could not verify that passkey")
+      new AuthError("Could not verify that passkey")
     )
     const { POST } = await import("@/app/api/auth/login/verify/route")
     const { getAuthDb } = await import("@/features/auth/server/db")
@@ -98,5 +102,20 @@ describe("POST /api/auth/login/verify", () => {
       "SELECT success FROM auth_attempts WHERE ip = '203.0.113.44'"
     )
     expect(Number(attempts.rows[0]?.success)).toBe(1)
+  })
+
+  test("does not let another website use up the owner's attempts", async () => {
+    verifyAuthentication.mockResolvedValue(undefined)
+    const { POST } = await import("@/app/api/auth/login/verify/route")
+
+    for (let index = 0; index < 8; index += 1) {
+      const foreign = await POST(
+        verifyRequest("203.0.113.44", "https://evil.example")
+      )
+      expect(foreign.status).toBe(401)
+    }
+
+    const owner = await POST(verifyRequest())
+    expect(owner.status).toBe(200)
   })
 })

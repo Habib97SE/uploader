@@ -15,10 +15,8 @@ Production deploys go through GitHub Actions, then Vercel. A failed audit or tes
 
 | Item | Why |
 | --- | --- |
-| Delete / revoke a passkey in the UI | A lost phone stays authorized until out-of-band DB edits |
 | Delete objects from the gallery | Cleanup today requires the B2 console |
 | Range-aware video preview | Current preview streams the full object through the app |
-| Tighten CSP `script-src` | `'unsafe-inline'` / `'unsafe-eval'` remain |
 | Stricter trusted-proxy IP handling | Rate limit depends on forwarded headers |
 
 ## Later (library usability)

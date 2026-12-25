@@ -64,10 +64,14 @@ Fix the environment and restart. Do not disable auth to “get the site up”.
 - `Setup secret is incorrect` — compare with host secret; rate limit also applies.
 - Lost setup secret **before** first passkey: set a new `AUTH_SETUP_SECRET`, redeploy, retry. After first passkey, setup stays closed.
 
+### Lost one device
+
+On another signed-in device, open Security and remove the lost device’s passkey. This also signs out every other device.
+
 ### Lost all passkeys
 
 1. Use a recovery code on `/login` → lands on `/security`.
-2. Add this device.
+2. Add this device within 10 minutes. After that the app asks for a passkey; sign out and use another recovery code.
 3. Rotate recovery codes if the used code list is uncertain.
 
 If recovery codes are also gone, see disaster recovery (controlled auth DB reset). Photos in B2 remain.

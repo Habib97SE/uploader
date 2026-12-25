@@ -1,3 +1,4 @@
+import { requireApiSession } from "@/features/auth/server/dal"
 import {
   assertSameOrigin,
   authErrorResponse,
@@ -11,7 +12,9 @@ export async function POST(request: Request) {
   try {
     assertSameOrigin(request)
     const body = (await request.json().catch(() => ({}))) as { all?: boolean }
-    if (body.all) {
+    if (body?.all) {
+      const unauthorized = await requireApiSession()
+      if (unauthorized) return unauthorized
       await destroyAllSessions()
     } else {
       await destroyCurrentSession()

@@ -3,6 +3,7 @@ import {
   downloadB2File,
   isSafeObjectKey,
 } from "@/features/files/server"
+import { isInlineSafeType } from "@/lib/media"
 
 export async function GET(request: Request) {
   const unauthorized = await requireApiSession()
@@ -24,12 +25,14 @@ export async function GET(request: Request) {
       )
     }
 
+    const contentType = response.headers.get("content-type") || ""
+    const inline = isInlineSafeType(contentType)
+
     return new Response(response.body, {
       headers: {
-        "Content-Type":
-          response.headers.get("content-type") || "application/octet-stream",
+        "Content-Type": inline ? contentType : "application/octet-stream",
         "Cache-Control": "private, max-age=60",
-        "Content-Disposition": "inline",
+        "Content-Disposition": inline ? "inline" : "attachment",
       },
     })
   } catch (error) {

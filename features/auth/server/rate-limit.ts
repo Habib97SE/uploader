@@ -1,6 +1,7 @@
 import "server-only"
 
 import { getAuthDb } from "@/features/auth/server/db"
+import { AuthError } from "@/features/auth/server/errors"
 import { randomId } from "@/features/auth/server/crypto"
 
 const WINDOW_MS = 1000 * 60 * 15
@@ -21,7 +22,9 @@ export async function assertAuthAllowed(ip: string) {
 
   const count = Number(result.rows[0]?.count ?? 0)
   if (count >= MAX_FAILURES) {
-    throw new Error("Too many sign-in attempts. Try again later.")
+    throw new AuthError("Too many sign-in attempts. Try again later.", {
+      status: 429,
+    })
   }
 }
 

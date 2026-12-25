@@ -51,7 +51,7 @@ Seeded row: `owner_user_id` → 16 random bytes, base64url. Used as the WebAuthn
 
 No secondary indexes. Lookups are by primary key or full table scan (passkey counts stay small).
 
-The UI can insert passkeys and list public fields. There is **no delete API**.
+The UI can add, list, and remove passkeys. The last passkey cannot be removed, because an empty table reopens first-time setup.
 
 ### `sessions`
 
@@ -73,7 +73,7 @@ Expiry rules (session deleted if any fail):
 
 `last_seen_at` is updated at most every 5 minutes.
 
-Logout current: delete one row. Logout all: `DELETE FROM sessions`.
+Signing in again in the same browser replaces its row. Logout current: delete one row. Logout all: `DELETE FROM sessions`.
 
 ### `recovery_codes`
 
@@ -85,18 +85,20 @@ Logout current: delete one row. Logout all: `DELETE FROM sessions`.
 
 First registration inserts **8** codes. Format shown to the owner: `XXXX-XXXX-XXXX` from alphabet `ABCDEFGHJKLMNPQRSTUVWXYZ23456789` (no I, O, 0, 1). Stored hash is of the normalized form (uppercase, non-alphanumerics stripped).
 
-Rotate: `DELETE FROM recovery_codes`, then insert a new set. Consume: set `used_at`. Verification scans unused rows and uses `timingSafeEqual` after scrypt.
+Rotate: `DELETE FROM recovery_codes`, then insert a new set. Consume: set `used_at` only where it is still null, so simultaneous requests cannot reuse a code. Verification scans unused rows and uses `timingSafeEqual` after scrypt.
 
 ### `challenges`
 
 | Column | Type | Constraints |
 | --- | --- | --- |
 | `id` | TEXT | PRIMARY KEY |
-| `kind` | TEXT | NOT NULL (`registration` or `authentication`) |
+| `kind` | TEXT | NOT NULL (`registration`, `authentication`, or `setup`) |
 | `challenge` | TEXT | NOT NULL |
 | `expires_at` | INTEGER | NOT NULL (now + 5 minutes) |
 
-On save, expired rows are deleted. On consume, the row is deleted even if expired. The challenge ID is stored in the challenge cookie (5-minute max age). Challenges are single-use.
+On save, expired rows are deleted. On consume, the row is deleted even if expired. The challenge ID is stored in the challenge cookie (5-minute max age). Challenges are single-use: one `DELETE ... RETURNING` statement reads and removes the row.
+
+`setup` rows record setup access: `id` is the SHA-256 of the setup cookie token, `challenge` is empty, and the row lasts 10 minutes. They are deleted once the first passkey is saved.
 
 ### `auth_attempts`
 

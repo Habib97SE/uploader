@@ -4,7 +4,8 @@ import { Badge } from "@/components/ui/badge"
 import { cn } from "cn"
 
 type AppHeaderProps = {
-  bucketName: string
+  /** Omit in anything sent before the session is checked, such as a fallback. */
+  bucketName?: string
   current: "upload" | "files" | "security"
 }
 
@@ -19,12 +20,14 @@ export function AppHeader({ bucketName, current }: AppHeaderProps) {
               Gallery backup
             </h1>
           </div>
-          <Badge
-            variant="secondary"
-            className="max-w-[55%] truncate bg-primary/10 text-primary"
-          >
-            {bucketName}
-          </Badge>
+          {bucketName ? (
+            <Badge
+              variant="secondary"
+              className="max-w-[55%] truncate bg-primary/10 text-primary"
+            >
+              {bucketName}
+            </Badge>
+          ) : null}
         </div>
         <nav className="grid grid-cols-3 gap-2" aria-label="App">
           <NavLink href="/" active={current === "upload"}>

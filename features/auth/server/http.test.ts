@@ -1,11 +1,12 @@
 /** @vitest-environment node */
-import { afterEach, beforeEach, describe, expect, test } from "vitest"
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 
 import {
   applyTestAuthEnv,
   restoreEnv,
   snapshotEnv,
 } from "@/test/auth-env"
+import { AuthError } from "@/features/auth/server/errors"
 import {
   assertSameOrigin,
   authErrorResponse,
@@ -34,24 +35,42 @@ describe("jsonError", () => {
 })
 
 describe("authErrorResponse", () => {
-  test("maps lockouts to 429 and sign-in gates to 401", async () => {
+  test("uses the status and code carried by the error", async () => {
     const locked = authErrorResponse(
-      new Error("Too many sign-in attempts. Try again later."),
+      new AuthError("Too many sign-in attempts. Try again later.", {
+        status: 429,
+      }),
       "Could not sign in"
     )
     expect(locked.status).toBe(429)
 
     const unsigned = authErrorResponse(
-      new Error("Sign in required"),
+      new AuthError("Sign in required", { status: 401, code: "example" }),
       "Could not start passkey setup"
     )
     expect(unsigned.status).toBe(401)
     await expect(unsigned.json()).resolves.toEqual({
       error: "Sign in required",
+      code: "example",
     })
   })
 
+  test("hides and logs the message of an unexpected error", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined)
+    const error = new Error("libsql://secret-host.turso.io refused")
+
+    const response = authErrorResponse(error, "Could not sign in", 401)
+
+    expect(response.status).toBe(401)
+    await expect(response.json()).resolves.toEqual({
+      error: "Could not sign in",
+    })
+    expect(log).toHaveBeenCalledWith("Could not sign in", error)
+    log.mockRestore()
+  })
+
   test("uses the route fallback and default status for other failures", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined)
     const response = authErrorResponse("nope", "Could not start sign-in", 400)
     expect(response.status).toBe(400)
     await expect(response.json()).resolves.toEqual({
@@ -59,11 +78,12 @@ describe("authErrorResponse", () => {
     })
 
     const unauthorized = authErrorResponse(
-      new Error("Could not verify that passkey"),
+      new AuthError("Could not verify that passkey"),
       "Could not sign in",
       401
     )
     expect(unauthorized.status).toBe(401)
+    log.mockRestore()
   })
 })
 

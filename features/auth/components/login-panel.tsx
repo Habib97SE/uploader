@@ -1,6 +1,5 @@
 "use client"
 
-import { startAuthentication } from "@simplewebauthn/browser"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 
@@ -14,7 +13,11 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { RecoveryCodeList } from "@/features/auth/components/recovery-codes"
-import { readError, registerPasskey } from "@/features/auth/lib/client"
+import {
+  readError,
+  registerPasskey,
+  signInWithPasskey,
+} from "@/features/auth/lib/client"
 
 type Status = {
   configured: boolean
@@ -89,18 +92,7 @@ export function LoginPanel() {
     setBusy(true)
     setError(null)
     try {
-      const optionsResponse = await fetch("/api/auth/login/options", {
-        method: "POST",
-      })
-      if (!optionsResponse.ok) throw new Error(await readError(optionsResponse))
-      const optionsJSON = await optionsResponse.json()
-      const assertion = await startAuthentication({ optionsJSON })
-      const verifyResponse = await fetch("/api/auth/login/verify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(assertion),
-      })
-      if (!verifyResponse.ok) throw new Error(await readError(verifyResponse))
+      await signInWithPasskey()
       router.replace("/")
       router.refresh()
     } catch (caught) {

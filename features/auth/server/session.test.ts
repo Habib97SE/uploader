@@ -179,4 +179,16 @@ describe("session lifecycle", () => {
     await expect(countPasskeys()).resolves.toBe(1)
     await db.execute("DELETE FROM passkeys")
   })
+
+  test("replaces this browser's session when signing in again", async () => {
+    const { createSession } = await import("@/features/auth/server/session")
+    const { getAuthDb } = await import("@/features/auth/server/db")
+
+    await createSession("Mac")
+    await createSession("Mac")
+
+    const db = await getAuthDb()
+    const rows = await db.execute("SELECT id_hash FROM sessions")
+    expect(rows.rows).toHaveLength(1)
+  })
 })

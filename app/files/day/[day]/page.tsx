@@ -21,7 +21,11 @@ export default function DayPage({ params }: DayPageProps) {
 
   return (
     <div className="flex min-h-full flex-1 flex-col">
-      <AppHeader bucketName={bucketName} current="files" />
+      <Suspense fallback={<AppHeader current="files" />}>
+        <RequireAuth>
+          <AppHeader bucketName={bucketName} current="files" />
+        </RequireAuth>
+      </Suspense>
       <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 px-4 py-4 pb-28 sm:gap-6 sm:px-6 sm:py-6 sm:pb-8">
         <div className="flex items-center justify-between gap-3">
           <p className="text-sm text-muted-foreground">

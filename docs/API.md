@@ -12,7 +12,7 @@ The app is a **single-owner** gallery. There are no API keys for the owner UI.
 | --- | --- |
 | Session cookie | `gallery_session` (dev) or `__Host-gallery_session` (production) |
 | Challenge cookie | `gallery_challenge` / `__Host-gallery_challenge` |
-| Setup cookie | `gallery_setup` / `__Host-gallery_setup` (`granted` after setup secret) |
+| Setup cookie | `gallery_setup` / `__Host-gallery_setup` (random token after setup secret) |
 
 Cookies are `HttpOnly`, `SameSite=Strict`, `Path=/`. Production cookies are `Secure`.
 
@@ -20,13 +20,17 @@ Cookies are `HttpOnly`, `SameSite=Strict`, `Path=/`. Production cookies are `Sec
 
 Protected **non-auth** APIs also call `requireApiSession()`, which validates the session row, idle timeout (14 days), and absolute timeout (30 days).
 
+### Recent sign-in
+
+Actions that change who can sign in require a session created within the last 10 minutes. Otherwise they return **403** with `{ "error": "...", "code": "reauth_required" }`. Sign in again through the login endpoints, then repeat the request.
+
 ### Common status codes
 
 | Status | Meaning |
 | --- | --- |
 | 400 | Validation or WebAuthn failure |
 | 401 | Not signed in, bad secret, bad recovery code, failed assertion |
-| 403 | `Origin` not allowed (`Invalid origin`) |
+| 403 | Recent sign-in required, or `Origin` not allowed on upload routes (`Invalid origin`) |
 | 404 | Preview target missing in B2 |
 | 410 | Legacy upload body endpoint |
 | 429 | Too many failed auth attempts |
@@ -54,7 +58,7 @@ Public (no session required).
 
 - `configured`: at least one passkey exists
 - `signedIn`: current session is valid
-- `setupAccess`: setup cookie is present
+- `setupAccess`: setup cookie matches an unexpired token issued by the server
 
 ### `POST /api/auth/setup`
 
@@ -73,13 +77,13 @@ Unlock first-time registration. Fails if a passkey already exists.
 Starts passkey registration.
 
 - If no passkeys exist, setup cookie is required (`Setup is locked`).
-- If passkeys exist, a valid session is required (`Sign in required`).
+- If passkeys exist, a [recent sign-in](#recent-sign-in) is required.
 
 **200:** WebAuthn `PublicKeyCredentialCreationOptionsJSON` (`residentKey: required`, `userVerification: required`, `attestation: none`). Sets the challenge cookie.
 
 ### `POST /api/auth/register/verify`
 
-**Body:** WebAuthn `RegistrationResponseJSON`
+**Body:** WebAuthn `RegistrationResponseJSON`. Setup access or a recent sign-in is checked again here.
 
 **200:** `{ "ok": true, "recoveryCodes": ["XXXX-XXXX-XXXX", ...] | null }`
 
@@ -113,7 +117,7 @@ Two modes.
 
 **200:** `{ "ok": true }` and session cookie. Code is marked used.
 
-**Rotate** — session required
+**Rotate** — [recent sign-in](#recent-sign-in) required
 
 ```json
 { "rotate": true }
@@ -146,12 +150,26 @@ Session required.
 
 Public keys and counters are not returned.
 
+### `DELETE /api/auth/passkeys`
+
+[Recent sign-in](#recent-sign-in) required.
+
+**Body:** `{ "id": "<credential id>" }`
+
+**200:** `{ "ok": true }`. The passkey is deleted and every other session is signed out.
+
+**400:** missing id  
+**404:** unknown passkey  
+**409:** it is the last passkey
+
 ### `POST /api/auth/logout`
 
 **Body:** `{}` or `{ "all": true }` (invalid JSON is treated as `{}`)
 
 **200:** `{ "ok": true }`  
-Clears the session cookie. `all: true` deletes every session row.
+Clears the session cookie. `all: true` requires a session and deletes every session row.
+
+**401:** `all: true` without a session
 
 ---
 
@@ -159,7 +177,7 @@ Clears the session cookie. `all: true` deletes every session row.
 
 All upload routes except the 410 stub require a valid session. Mutating routes check origin.
 
-Allowed media: content type `image/*` or `video/*`, or extensions  
+Allowed media: an allowlisted photo or video content type (`lib/media.ts`; SVG is excluded). When the content type is empty, `b2/x-auto`, or `application/octet-stream`, the extension decides:  
 `jpg jpeg png gif webp heic heif bmp tif tiff mov mp4 m4v webm`.
 
 Limits:
@@ -306,7 +324,7 @@ At least two part hashes are required. If finish fails but B2 already shows the 
 Session required. `fileName` must pass `isSafeObjectKey`.
 
 **200:** raw file body  
-Headers: upstream `Content-Type` or `application/octet-stream`, `Content-Disposition: inline`, `Cache-Control: private, max-age=60`
+Headers: upstream `Content-Type` with `Content-Disposition: inline` for allowlisted photo/video types, otherwise `application/octet-stream` with `Content-Disposition: attachment`; `Cache-Control: private, max-age=60`
 
 **400:** missing or unsafe name (`Missing file name`)  
 **401:** not signed in  

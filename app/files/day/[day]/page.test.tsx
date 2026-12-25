@@ -23,6 +23,8 @@ describe("DayPage", () => {
       "href",
       "/files"
     )
-    expect(screen.getByText("Auth gate")).toBeInTheDocument()
+    // The bucket name and the files each sit behind their own gate.
+    expect(screen.getAllByText("Auth gate")).toHaveLength(2)
+    expect(screen.queryByText("Day browser")).toBeNull()
   })
 })

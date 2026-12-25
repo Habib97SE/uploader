@@ -45,6 +45,7 @@ export function getAuthConfig() {
     setupCookie: isProduction ? "__Host-gallery_setup" : "gallery_setup",
     idleTimeoutMs: 1000 * 60 * 60 * 24 * 14,
     absoluteTimeoutMs: 1000 * 60 * 60 * 24 * 30,
+    recentSignInMs: 1000 * 60 * 10,
   }
 }
 

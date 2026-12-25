@@ -46,7 +46,7 @@ An e2e bypass (`E2E_AUTH_BYPASS=1`) is honored only when `NODE_ENV` is not produ
 
 Authenticated pages wrap data loaders in `RequireAuth`, which redirects to `/login` if the session is invalid.
 
-`next.config.ts` enables `cacheComponents` and `partialPrefetching`. Session and B2 listing call `io()` so they are not treated as static cacheable work.
+`next.config.ts` enables `cacheComponents` and `partialPrefetching`. Session and B2 listing call `io()` so they are not treated as static cacheable work. The root layout awaits `connection()`, so every page is rendered per request; the CSP nonce depends on it ([ADR 0011](./adr/0011-nonce-csp.md)).
 
 ### Auth feature (`features/auth`)
 

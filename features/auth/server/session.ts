@@ -7,6 +7,7 @@ import { isE2eAuthBypassEnabled } from "@/features/auth/e2e-bypass"
 import { cookieOptions, getAuthConfig } from "@/features/auth/server/config"
 import { randomId, sha256 } from "@/features/auth/server/crypto"
 import { getAuthDb } from "@/features/auth/server/db"
+import { AuthError, REAUTH_REQUIRED } from "@/features/auth/server/errors"
 
 export type AuthSession = {
   idHash: string
@@ -25,13 +26,22 @@ export async function createSession(userAgent: string | null) {
   const sessionId = randomId(32)
   const now = Date.now()
   const expiresAt = now + config.absoluteTimeoutMs
+  const cookieStore = await cookies()
+
+  // Signing in again replaces this browser's session instead of adding one.
+  const previousId = cookieStore.get(config.sessionCookie)?.value
+  if (previousId) {
+    await db.execute({
+      sql: "DELETE FROM sessions WHERE id_hash = ?",
+      args: [hashSessionId(previousId)],
+    })
+  }
 
   await db.execute({
     sql: "INSERT INTO sessions (id_hash, created_at, expires_at, last_seen_at, user_agent) VALUES (?, ?, ?, ?, ?)",
     args: [hashSessionId(sessionId), now, expiresAt, now, userAgent],
   })
 
-  const cookieStore = await cookies()
   cookieStore.set(
     config.sessionCookie,
     sessionId,
@@ -46,7 +56,7 @@ export async function getSession(): Promise<AuthSession | null> {
     await cookies()
     return {
       idHash: "e2e-bypass",
-      createdAt: 0,
+      createdAt: Date.now(),
       expiresAt: Number.MAX_SAFE_INTEGER,
     }
   }
@@ -93,6 +103,24 @@ export async function getSession(): Promise<AuthSession | null> {
   return { idHash, createdAt, expiresAt }
 }
 
+/**
+ * Gate for actions that change who can sign in. A long-lived session is not
+ * enough: the owner must have signed in within the last few minutes.
+ */
+export async function requireRecentSignIn() {
+  const session = await getSession()
+  if (!session) {
+    throw new AuthError("Sign in required", { status: 401 })
+  }
+  if (Date.now() - session.createdAt > getAuthConfig().recentSignInMs) {
+    throw new AuthError("Confirm it is you with a passkey, then try again.", {
+      status: 403,
+      code: REAUTH_REQUIRED,
+    })
+  }
+  return session
+}
+
 export async function clearSessionCookie() {
   const config = getAuthConfig()
   const cookieStore = await cookies()
@@ -111,6 +139,14 @@ export async function destroyCurrentSession() {
     })
   }
   await clearSessionCookie()
+}
+
+export async function destroyOtherSessions(currentIdHash: string) {
+  const db = await getAuthDb()
+  await db.execute({
+    sql: "DELETE FROM sessions WHERE id_hash <> ?",
+    args: [currentIdHash],
+  })
 }
 
 export async function destroyAllSessions() {

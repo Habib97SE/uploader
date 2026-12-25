@@ -13,7 +13,11 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { RecoveryCodeList } from "@/features/auth/components/recovery-codes"
-import { readError, registerPasskey } from "@/features/auth/lib/client"
+import {
+  fetchWithRecentSignIn,
+  readError,
+  registerPasskey,
+} from "@/features/auth/lib/client"
 
 type Passkey = {
   id: string
@@ -40,6 +44,7 @@ export function SecurityPanel({
   const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [confirmingId, setConfirmingId] = useState<string | null>(null)
 
   async function loadPasskeys() {
     const response = await fetch("/api/auth/passkeys")
@@ -63,11 +68,32 @@ export function SecurityPanel({
     }
   }
 
+  async function removePasskey(id: string) {
+    setBusy(true)
+    setError(null)
+    try {
+      const response = await fetchWithRecentSignIn("/api/auth/passkeys", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id }),
+      })
+      if (!response.ok) throw new Error(await readError(response))
+      setConfirmingId(null)
+      await loadPasskeys()
+    } catch (caught) {
+      setError(
+        caught instanceof Error ? caught.message : "Could not remove that device"
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function rotateCodes() {
     setBusy(true)
     setError(null)
     try {
-      const response = await fetch("/api/auth/recovery", {
+      const response = await fetchWithRecentSignIn("/api/auth/recovery", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ rotate: true }),
@@ -123,12 +149,52 @@ export function SecurityPanel({
             {passkeys.map((passkey) => (
               <li
                 key={passkey.id}
-                className="rounded-xl bg-muted px-3 py-2 text-sm"
+                className="space-y-2 rounded-xl bg-muted px-3 py-2 text-sm"
               >
-                <p className="font-medium">{passkey.name}</p>
-                <p className="text-xs text-muted-foreground">
-                  Added {formatWhen(passkey.createdAt)} · {formatWhen(passkey.lastUsedAt)}
-                </p>
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="font-medium">{passkey.name}</p>
+                    <p className="text-xs text-muted-foreground">
+                      Added {formatWhen(passkey.createdAt)} · {formatWhen(passkey.lastUsedAt)}
+                    </p>
+                  </div>
+                  {passkeys.length > 1 && confirmingId !== passkey.id ? (
+                    <Button
+                      variant="ghost"
+                      className="h-11 shrink-0 cursor-pointer touch-manipulation"
+                      aria-label={`Remove ${passkey.name}, added ${formatWhen(passkey.createdAt)}`}
+                      disabled={busy}
+                      onClick={() => setConfirmingId(passkey.id)}
+                    >
+                      Remove
+                    </Button>
+                  ) : null}
+                </div>
+                {confirmingId === passkey.id ? (
+                  <div className="space-y-2">
+                    <p className="text-xs text-muted-foreground">
+                      This passkey will stop working and every other device will be signed out.
+                    </p>
+                    <div className="grid grid-cols-2 gap-2">
+                      <Button
+                        variant="outline"
+                        className="h-11 cursor-pointer touch-manipulation"
+                        disabled={busy}
+                        onClick={() => setConfirmingId(null)}
+                      >
+                        Keep
+                      </Button>
+                      <Button
+                        variant="destructive"
+                        className="h-11 cursor-pointer touch-manipulation"
+                        disabled={busy}
+                        onClick={() => void removePasskey(passkey.id)}
+                      >
+                        Remove passkey
+                      </Button>
+                    </div>
+                  </div>
+                ) : null}
               </li>
             ))}
           </ul>

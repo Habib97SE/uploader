@@ -2,6 +2,10 @@ import { NextResponse } from "next/server"
 import type { NextRequest } from "next/server"
 
 import { isE2eAuthBypassEnabled } from "@/features/auth/e2e-bypass"
+import {
+  API_CONTENT_SECURITY_POLICY,
+  pageContentSecurityPolicy,
+} from "@/lib/csp"
 
 const SESSION_COOKIES = ["__Host-gallery_session", "gallery_session"]
 
@@ -9,30 +13,42 @@ function hasSessionCookie(request: NextRequest) {
   return SESSION_COOKIES.some((name) => request.cookies.has(name))
 }
 
+function withPolicy(response: NextResponse, policy: string) {
+  response.headers.set("Content-Security-Policy", policy)
+  return response
+}
+
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl
-  const isAuthApi = pathname.startsWith("/api/auth/")
-  const isLogin = pathname === "/login"
+  const isApi = pathname.startsWith("/api/")
+  const isPublic = pathname.startsWith("/api/auth/") || pathname === "/login"
   const signedIn = isE2eAuthBypassEnabled() || hasSessionCookie(request)
 
-  if (isAuthApi || isLogin) {
-    return NextResponse.next()
+  if (isApi) {
+    return withPolicy(
+      isPublic || signedIn
+        ? NextResponse.next()
+        : NextResponse.json({ error: "Sign in required" }, { status: 401 }),
+      API_CONTENT_SECURITY_POLICY
+    )
   }
 
-  if (!signedIn) {
-    if (pathname.startsWith("/api/")) {
-      return NextResponse.json({ error: "Sign in required" }, { status: 401 })
-    }
-
-    const loginUrl = new URL("/login", request.url)
-    return NextResponse.redirect(loginUrl)
+  if (!isPublic && !signedIn) {
+    return NextResponse.redirect(new URL("/login", request.url))
   }
 
-  return NextResponse.next()
+  const nonce = Buffer.from(crypto.randomUUID()).toString("base64")
+  const policy = pageContentSecurityPolicy(nonce)
+  const headers = new Headers(request.headers)
+  headers.set("Content-Security-Policy", policy)
+
+  return withPolicy(NextResponse.next({ request: { headers } }), policy)
 }
 
 export const config = {
+  // Only build output and top-level image files skip the proxy. Nested paths
+  // such as /files/day/x.png must still pass the login gate.
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|[^/]+\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
   ],
 }

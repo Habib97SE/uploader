@@ -30,9 +30,11 @@ The proxy only checks that a session cookie exists. Authorization is enforced ag
 
 - **Passkeys (WebAuthn):** resident key required, user verification required, attestation `none`.
 - **RP ID / origin:** must match the deployed site. Production refuses to start auth config if they are missing.
-- **Setup:** first passkey requires `AUTH_SETUP_SECRET`, compared with `secretsMatch` (SHA-256 + `timingSafeEqual`). Setup cookie lasts 10 minutes.
+- **Setup:** first passkey requires `AUTH_SETUP_SECRET`, compared with `secretsMatch` (SHA-256 + `timingSafeEqual`). The setup cookie holds a random token whose hash is stored in `challenges`; it lasts 10 minutes. Setup access is checked again when the passkey is saved.
 - **Sessions:** 32-byte random ID in an HTTP-only cookie. Server stores SHA-256(`AUTH_SESSION_SECRET:id`). Idle 14 days, absolute 30 days.
 - **Recovery codes:** 8 codes, scrypt with random salt, single use. Rotation replaces the whole set.
+- **Recent sign-in:** adding or removing a passkey and rotating recovery codes require a sign-in within the last 10 minutes. The UI asks for a passkey when the sign-in is older.
+- **Errors:** auth routes return only messages raised as `AuthError`. Anything else is logged and replaced with a generic message.
 - **No passwords** are stored.
 
 E2E bypass (`E2E_AUTH_BYPASS=1`) creates a fake session. It is disabled when `NODE_ENV=production` or `VERCEL` is set.
@@ -43,8 +45,8 @@ There is one principal: the owner. Any valid session may:
 
 - list and preview all objects in the configured bucket
 - authorize uploads
-- add passkeys
-- rotate recovery codes
+- add and remove passkeys (recent sign-in)
+- rotate recovery codes (recent sign-in)
 - sign out
 
 There is no per-file ACL. Protecting the session is equivalent to protecting the archive.
@@ -69,22 +71,24 @@ Unauthenticated access:
 
 ## Transport and browser policy
 
-`next.config.ts` sets:
+`next.config.ts` sets the static headers and `proxy.ts` sets the CSP (`lib/csp.ts`):
 
 - `X-Content-Type-Options: nosniff`
 - `X-Frame-Options: DENY`
 - `Referrer-Policy: no-referrer`
 - `Permissions-Policy` disabling camera, microphone, geolocation
-- CSP: default self; images/media self + blob/data; connect self + Backblaze hosts; `frame-ancestors 'none'`
+- Page CSP: default self; scripts need a per-request nonce; images/media self + blob/data; connect self + Backblaze hosts; `frame-ancestors 'none'`
+- API CSP: `default-src 'none'`, no scripts at all, so a stored file cannot run code
 - HSTS in production: 2 years, includeSubDomains, preload
 
-CSP currently allows `'unsafe-inline'` and `'unsafe-eval'` for scripts (Next.js development ergonomics). Tightening script CSP is a future hardening item.
+Scripts do not allow `'unsafe-inline'`. `'unsafe-eval'` is added only in development. Styles still allow `'unsafe-inline'`. Nonces require every page to be rendered per request; see [ADR 0011](./adr/0011-nonce-csp.md).
 
 Metadata sets `robots: noindex, nofollow`.
 
 ## Upload and preview controls
 
-- Only photo/video types are authorized.
+- Only allowlisted photo/video types are authorized (`lib/media.ts`). SVG is rejected because it can contain script.
+- Previews display only allowlisted types. Anything else already in the bucket is sent as a download.
 - Size capped at 10 GiB.
 - Object keys generated server-side; complete checks the dated key pattern.
 - Preview rejects path traversal (`..`, `\`, leading `/`, length).
@@ -112,12 +116,16 @@ Auth attempt rows store client IP addresses for rate limiting (15-minute retenti
 
 8 failed auth attempts per IP per 15 minutes on setup, login, and recovery consume. IP is taken from the first `X-Forwarded-For` hop or `X-Real-IP`. The reverse proxy must overwrite these headers; clients must not be able to spoof them.
 
+Requests rejected for their origin do not count as failed attempts.
+
 This is not a WAF. Pair with platform DDoS protection if the hostname is public.
 
 ## Secret handling
 
 - `.env`, `.env.production`, and other `.env*` files are gitignored; `.env.example` is tracked and empty of secrets.
 - Do not log B2 upload tokens, cookies, or recovery codes.
+- Use different auth secrets and a different B2 key for development and production. Keep local env files at mode `600`.
+- In CI, only the `vercel pull` and `vercel deploy` steps receive `VERCEL_TOKEN`; the build step does not.
 - Bucket key name in `.env.example` is unused; the secret that matters is `BLACKBLAZE_BUCKET_APPLICATION_KEY`.
 - GitHub Actions stores `VERCEL_TOKEN`, `VERCEL_ORG_ID`, and `VERCEL_PROJECT_ID`. The token can create deployments; treat it like a production credential.
 
@@ -127,9 +135,8 @@ CI runs `npm audit --audit-level=high` on every pull request and `main` push. A 
 
 ## Known limitations
 
-- Passkeys cannot be revoked in the UI. A lost device remains a valid authenticator until the auth DB is edited or the device’s credential is removed from the platform keychain **and** the server row is deleted out of band.
 - Objects cannot be deleted in the UI.
-- CSP script policy is permissive.
+- A stolen session stays useful for viewing and uploading until it expires or is signed out, and can change passkeys during the first 10 minutes after sign-in.
 - Proxy session check is cookie presence only (handlers still validate).
 - In-memory B2 auth cache lives 12 hours per process.
 - No audit log of uploads beyond B2’s own records.

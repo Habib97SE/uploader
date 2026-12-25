@@ -20,11 +20,20 @@ import {
   normalizeRecoveryCode,
   randomId,
   secretsMatch,
+  sha256,
   verifySecret,
 } from "@/features/auth/server/crypto"
 import { getAuthDb, getOwnerUserId } from "@/features/auth/server/db"
+import { AuthError } from "@/features/auth/server/errors"
 import { deviceNameFromUserAgent } from "@/features/auth/server/http"
-import { countPasskeys, createSession, getSession } from "@/features/auth/server/session"
+import {
+  countPasskeys,
+  createSession,
+  destroyOtherSessions,
+  requireRecentSignIn,
+} from "@/features/auth/server/session"
+
+const SETUP_TTL_SECONDS = 600
 
 type ChallengeKind = "registration" | "authentication"
 
@@ -65,13 +74,10 @@ async function takeChallenge(kind: ChallengeKind) {
   if (!id) return null
 
   const db = await getAuthDb()
+  // One statement, so two simultaneous requests cannot both take a challenge.
   const result = await db.execute({
-    sql: "SELECT challenge, expires_at FROM challenges WHERE id = ? AND kind = ?",
+    sql: "DELETE FROM challenges WHERE id = ? AND kind = ? RETURNING challenge, expires_at",
     args: [id, kind],
-  })
-  await db.execute({
-    sql: "DELETE FROM challenges WHERE id = ?",
-    args: [id],
   })
 
   const row = result.rows[0]
@@ -82,7 +88,15 @@ async function takeChallenge(kind: ChallengeKind) {
 export async function hasSetupAccess() {
   const config = getAuthConfig()
   const cookieStore = await cookies()
-  return cookieStore.get(config.setupCookie)?.value === "granted"
+  const token = cookieStore.get(config.setupCookie)?.value
+  if (!token) return false
+
+  const db = await getAuthDb()
+  const result = await db.execute({
+    sql: "SELECT 1 FROM challenges WHERE id = ? AND kind = 'setup' AND expires_at > ?",
+    args: [sha256(token), Date.now()],
+  })
+  return result.rows.length > 0
 }
 
 export async function grantSetupAccess(secret: string) {
@@ -91,15 +105,37 @@ export async function grantSetupAccess(secret: string) {
     return false
   }
 
+  // The cookie holds a random token; only its hash is stored. A cookie value
+  // the server did not issue never matches a row.
+  const token = randomId(32)
+  const db = await getAuthDb()
+  await db.execute({
+    sql: "INSERT INTO challenges (id, kind, challenge, expires_at) VALUES (?, 'setup', '', ?)",
+    args: [sha256(token), Date.now() + SETUP_TTL_SECONDS * 1000],
+  })
+
   const cookieStore = await cookies()
-  cookieStore.set(config.setupCookie, "granted", cookieOptions(600))
+  cookieStore.set(config.setupCookie, token, cookieOptions(SETUP_TTL_SECONDS))
   return true
 }
 
 export async function clearSetupAccess() {
   const config = getAuthConfig()
+  const db = await getAuthDb()
+  await db.execute("DELETE FROM challenges WHERE kind = 'setup'")
   const cookieStore = await cookies()
   cookieStore.set(config.setupCookie, "", cookieOptions(0))
+}
+
+/** The first passkey needs setup access; later ones need a recent sign-in. */
+async function assertCanRegister() {
+  const isFirst = (await countPasskeys()) === 0
+  if (!isFirst) {
+    await requireRecentSignIn()
+  } else if (!(await hasSetupAccess())) {
+    throw new AuthError("Setup is locked")
+  }
+  return isFirst
 }
 
 async function listPasskeys() {
@@ -131,16 +167,7 @@ export async function listPublicPasskeys() {
 
 export async function createRegistrationOptions() {
   const config = getAuthConfig()
-  const passkeyCount = await countPasskeys()
-  const session = await getSession()
-
-  if (passkeyCount === 0) {
-    if (!(await hasSetupAccess())) {
-      throw new Error("Setup is locked")
-    }
-  } else if (!session) {
-    throw new Error("Sign in required")
-  }
+  await assertCanRegister()
 
   const ownerUserId = await getOwnerUserId()
   const existing = await listPasskeys()
@@ -170,9 +197,10 @@ export async function verifyRegistration(
   userAgent: string | null
 ) {
   const config = getAuthConfig()
+  const isFirst = await assertCanRegister()
   const expectedChallenge = await takeChallenge("registration")
   if (!expectedChallenge) {
-    throw new Error("Registration expired. Try again.")
+    throw new AuthError("Registration expired. Try again.")
   }
 
   const verification = await verifyRegistrationResponse({
@@ -184,18 +212,19 @@ export async function verifyRegistration(
   })
 
   if (!verification.verified || !verification.registrationInfo) {
-    throw new Error("Could not verify that passkey")
+    throw new AuthError("Could not verify that passkey")
   }
 
   const { credential, credentialDeviceType, credentialBackedUp } =
     verification.registrationInfo
   const db = await getAuthDb()
-  const passkeyCount = await countPasskeys()
 
-  await db.execute({
+  // The WHERE clause stops two simultaneous setups from both claiming the gallery.
+  const inserted = await db.execute({
     sql: `INSERT INTO passkeys
       (id, public_key, counter, transports, device_type, backed_up, name, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      SELECT ?, ?, ?, ?, ?, ?, ?, ?
+      ${isFirst ? "WHERE NOT EXISTS (SELECT 1 FROM passkeys)" : ""}`,
     args: [
       credential.id,
       Buffer.from(credential.publicKey).toString("base64url"),
@@ -207,9 +236,12 @@ export async function verifyRegistration(
       Date.now(),
     ],
   })
+  if (inserted.rowsAffected !== 1) {
+    throw new AuthError("This gallery is already set up")
+  }
 
   let recoveryCodes: string[] | undefined
-  if (passkeyCount === 0) {
+  if (isFirst) {
     recoveryCodes = await replaceRecoveryCodes()
     await clearSetupAccess()
     await createSession(userAgent)
@@ -218,11 +250,39 @@ export async function verifyRegistration(
   return { recoveryCodes }
 }
 
+/**
+ * Removes a passkey and signs out every other device, because a session on a
+ * lost device would otherwise outlive its passkey. The last passkey stays:
+ * an empty table would reopen first-time setup.
+ */
+export async function removePasskey(id: string) {
+  const session = await requireRecentSignIn()
+  const db = await getAuthDb()
+  const removed = await db.execute({
+    sql: "DELETE FROM passkeys WHERE id = ? AND (SELECT COUNT(*) FROM passkeys) > 1",
+    args: [id],
+  })
+
+  if (removed.rowsAffected !== 1) {
+    const existing = await db.execute({
+      sql: "SELECT 1 FROM passkeys WHERE id = ?",
+      args: [id],
+    })
+    throw existing.rows.length > 0
+      ? new AuthError("Add another passkey before removing the last one", {
+          status: 409,
+        })
+      : new AuthError("Unknown passkey", { status: 404 })
+  }
+
+  await destroyOtherSessions(session.idHash)
+}
+
 export async function createAuthenticationOptions() {
   const config = getAuthConfig()
   const passkeys = await listPasskeys()
   if (passkeys.length === 0) {
-    throw new Error("This gallery is not set up yet")
+    throw new AuthError("This gallery is not set up yet")
   }
 
   const options = await generateAuthenticationOptions({
@@ -245,7 +305,7 @@ export async function verifyAuthentication(
   const config = getAuthConfig()
   const expectedChallenge = await takeChallenge("authentication")
   if (!expectedChallenge) {
-    throw new Error("Sign-in expired. Try again.")
+    throw new AuthError("Sign-in expired. Try again.")
   }
 
   const db = await getAuthDb()
@@ -255,7 +315,7 @@ export async function verifyAuthentication(
   })
   const passkey = result.rows[0]
   if (!passkey) {
-    throw new Error("Unknown passkey")
+    throw new AuthError("Unknown passkey")
   }
 
   const verification = await verifyAuthenticationResponse({
@@ -273,7 +333,7 @@ export async function verifyAuthentication(
   })
 
   if (!verification.verified) {
-    throw new Error("Could not verify that passkey")
+    throw new AuthError("Could not verify that passkey")
   }
 
   await db.execute({
@@ -287,20 +347,23 @@ export async function verifyAuthentication(
 export async function replaceRecoveryCodes() {
   const db = await getAuthDb()
   const codes = Array.from({ length: 8 }, () => createRecoveryCode())
-  await db.execute("DELETE FROM recovery_codes")
-  for (const code of codes) {
-    await db.execute({
-      sql: "INSERT INTO recovery_codes (id, code_hash) VALUES (?, ?)",
-      args: [randomId(12), hashSecret(code.replace(/[^A-Z0-9]/g, ""))],
-    })
-  }
+  await db.batch(
+    [
+      "DELETE FROM recovery_codes",
+      ...codes.map((code) => ({
+        sql: "INSERT INTO recovery_codes (id, code_hash) VALUES (?, ?)",
+        args: [randomId(12), hashSecret(normalizeRecoveryCode(code))],
+      })),
+    ],
+    "write"
+  )
   return codes
 }
 
 export async function consumeRecoveryCode(code: string, userAgent: string | null) {
   const normalized = normalizeRecoveryCode(code)
   if (normalized.length < 12) {
-    throw new Error("Invalid recovery code")
+    throw new AuthError("Invalid recovery code")
   }
 
   const db = await getAuthDb()
@@ -310,14 +373,16 @@ export async function consumeRecoveryCode(code: string, userAgent: string | null
 
   for (const row of result.rows) {
     if (verifySecret(normalized, String(row.code_hash))) {
-      await db.execute({
-        sql: "UPDATE recovery_codes SET used_at = ? WHERE id = ?",
+      // Only the request that flips used_at gets a session.
+      const claimed = await db.execute({
+        sql: "UPDATE recovery_codes SET used_at = ? WHERE id = ? AND used_at IS NULL",
         args: [Date.now(), String(row.id)],
       })
+      if (claimed.rowsAffected !== 1) break
       await createSession(userAgent)
       return
     }
   }
 
-  throw new Error("Invalid recovery code")
+  throw new AuthError("Invalid recovery code")
 }

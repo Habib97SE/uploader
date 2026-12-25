@@ -20,4 +20,4 @@ The gallery is personal. Password databases add reset flows and phishing risk. T
 - No email, OAuth, or password reset.
 - WebAuthn RP ID and origin must match production DNS.
 - Lost passkeys **and** recovery codes require an operational auth reset; media in B2 is unaffected.
-- The UI can add passkeys but cannot delete them yet.
+- The UI can add and remove passkeys. The last one cannot be removed.

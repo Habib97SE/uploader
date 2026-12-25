@@ -93,16 +93,23 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - run: npm ci
-      - name: Build and deploy preview
+      - name: Pull preview settings
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
           PREVIEW_BRANCH: ${{ github.head_ref }}
-        run: |
-          npx --yes vercel@${{ env.VERCEL_CLI_VERSION }} pull --yes --environment=preview --git-branch="$PREVIEW_BRANCH"
-          npx --yes vercel@${{ env.VERCEL_CLI_VERSION }} build
-          npx --yes vercel@${{ env.VERCEL_CLI_VERSION }} deploy --prebuilt --meta githubDeployment=1 --meta githubCommitRef="$PREVIEW_BRANCH"
+        run: npx --yes vercel@${{ env.VERCEL_CLI_VERSION }} pull --yes --environment=preview --git-branch="$PREVIEW_BRANCH"
+      # The build runs project and dependency code, so it gets no Vercel token.
+      - name: Build preview
+        run: npx --yes vercel@${{ env.VERCEL_CLI_VERSION }} build
+      - name: Deploy preview
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          PREVIEW_BRANCH: ${{ github.head_ref }}
+        run: npx --yes vercel@${{ env.VERCEL_CLI_VERSION }} deploy --prebuilt --meta githubDeployment=1 --meta githubCommitRef="$PREVIEW_BRANCH"
 
   deploy-production:
     name: Deploy production
@@ -123,12 +130,18 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - run: npm ci
-      - name: Build and deploy production
+      - name: Pull production settings
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-        run: |
-          npx --yes vercel@${{ env.VERCEL_CLI_VERSION }} pull --yes --environment=production
-          npx --yes vercel@${{ env.VERCEL_CLI_VERSION }} build --prod
-          npx --yes vercel@${{ env.VERCEL_CLI_VERSION }} deploy --prebuilt --prod
+        run: npx --yes vercel@${{ env.VERCEL_CLI_VERSION }} pull --yes --environment=production
+      # The build runs project and dependency code, so it gets no Vercel token.
+      - name: Build production
+        run: npx --yes vercel@${{ env.VERCEL_CLI_VERSION }} build --prod
+      - name: Deploy production
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: npx --yes vercel@${{ env.VERCEL_CLI_VERSION }} deploy --prebuilt --prod

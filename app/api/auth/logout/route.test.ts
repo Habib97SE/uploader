@@ -79,4 +79,20 @@ describe("POST /api/auth/logout", () => {
     expect(response.status).toBe(400)
     await expect(response.json()).resolves.toEqual({ error: "Invalid origin" })
   })
+
+  test("does not let an anonymous caller sign out every device", async () => {
+    const { createSession } = await import("@/features/auth/server/session")
+    const { getAuthDb } = await import("@/features/auth/server/db")
+    const { POST } = await import("@/app/api/auth/logout/route")
+
+    await createSession("Mac")
+    cookieJar.clear()
+
+    const response = await POST(logoutRequest({ all: true }))
+    expect(response.status).toBe(401)
+
+    const db = await getAuthDb()
+    const remaining = await db.execute("SELECT COUNT(*) AS count FROM sessions")
+    expect(Number(remaining.rows[0]?.count)).toBe(1)
+  })
 })

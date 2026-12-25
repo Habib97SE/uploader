@@ -1,6 +1,7 @@
 import "server-only"
 
 import { getAuthConfig } from "@/features/auth/server/config"
+import { AuthError } from "@/features/auth/server/errors"
 
 export function jsonError(message: string, status: number) {
   return Response.json({ error: message }, { status })
@@ -11,14 +12,15 @@ export function authErrorResponse(
   fallback: string,
   defaultStatus = 400
 ) {
-  const message = error instanceof Error ? error.message : fallback
-  if (message.includes("Too many")) {
-    return jsonError(message, 429)
+  if (error instanceof AuthError) {
+    return Response.json(
+      { error: error.message, ...(error.code ? { code: error.code } : {}) },
+      { status: error.status ?? defaultStatus }
+    )
   }
-  if (message === "Sign in required") {
-    return jsonError(message, 401)
-  }
-  return jsonError(message, defaultStatus)
+
+  console.error(fallback, error)
+  return jsonError(fallback, defaultStatus)
 }
 
 export function getRequestIp(request: Request) {
@@ -35,7 +37,7 @@ export function assertSameOrigin(request: Request) {
 
   const allowed = getAuthConfig().origins
   if (!allowed.includes(origin)) {
-    throw new Error("Invalid origin")
+    throw new AuthError("Invalid origin")
   }
 }
 

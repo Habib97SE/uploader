@@ -13,6 +13,7 @@ import { cookieJar, cookieStoreMock } from "@/test/cookie-jar"
 import {
   createTempAuthDb,
   insertPasskey,
+  ageSessions,
   removeTempAuthDb,
   resetAuthState,
 } from "@/test/auth-harness"
@@ -76,9 +77,42 @@ describe("setup access", () => {
 
     await expect(grantSetupAccess("test-setup-secret")).resolves.toBe(true)
     await expect(hasSetupAccess()).resolves.toBe(true)
-    expect(cookieJar.get("gallery_setup")).toBe("granted")
+    const token = cookieJar.get("gallery_setup")!
+    expect(token).toMatch(/^[\w-]{43}$/)
 
     await clearSetupAccess()
+    await expect(hasSetupAccess()).resolves.toBe(false)
+
+    cookieJar.set("gallery_setup", token)
+    await expect(hasSetupAccess()).resolves.toBe(false)
+  })
+
+  test("ignores a setup cookie the server did not issue", async () => {
+    const { createRegistrationOptions, hasSetupAccess } = await import(
+      "@/features/auth/server/webauthn"
+    )
+
+    for (const forged of ["granted", "true", "x".repeat(43)]) {
+      cookieJar.set("gallery_setup", forged)
+      await expect(hasSetupAccess()).resolves.toBe(false)
+      await expect(createRegistrationOptions()).rejects.toThrow(
+        "Setup is locked"
+      )
+    }
+  })
+
+  test("expires setup access on the server", async () => {
+    const { grantSetupAccess, hasSetupAccess } = await import(
+      "@/features/auth/server/webauthn"
+    )
+    const { getAuthDb } = await import("@/features/auth/server/db")
+
+    await grantSetupAccess("test-setup-secret")
+    const db = await getAuthDb()
+    await db.execute({
+      sql: "UPDATE challenges SET expires_at = ?",
+      args: [Date.now() - 1],
+    })
     await expect(hasSetupAccess()).resolves.toBe(false)
   })
 })
@@ -143,7 +177,7 @@ describe("registration verification", () => {
     await createRegistrationOptions()
     const db = await getAuthDb()
     await db.execute({
-      sql: "UPDATE challenges SET expires_at = ?",
+      sql: "UPDATE challenges SET expires_at = ? WHERE kind = 'registration'",
       args: [Date.now() - 1],
     })
 
@@ -218,6 +252,70 @@ describe("registration verification", () => {
         "iPhone"
       )
     ).resolves.toEqual({ recoveryCodes: undefined })
+  })
+})
+
+describe("registration authorization", () => {
+  function acceptPasskey(id: string) {
+    verifyRegistrationResponse.mockResolvedValue({
+      verified: true,
+      registrationInfo: {
+        credential: { id, publicKey: new Uint8Array([1]), counter: 0 },
+        credentialDeviceType: "singleDevice",
+        credentialBackedUp: false,
+      },
+    })
+  }
+
+  test("refuses to finish a setup-time registration after the gallery is claimed", async () => {
+    const { grantSetupAccess, createRegistrationOptions, verifyRegistration } =
+      await import("@/features/auth/server/webauthn")
+    const { countPasskeys } = await import("@/features/auth/server/session")
+
+    await grantSetupAccess("test-setup-secret")
+    await createRegistrationOptions()
+    await insertPasskey({ id: "owner" })
+    acceptPasskey("late")
+
+    await expect(
+      verifyRegistration({ id: "late", response: {} } as never, "Mac")
+    ).rejects.toThrow("Sign in required")
+    await expect(countPasskeys()).resolves.toBe(1)
+  })
+
+  test("needs a recent sign-in to add a passkey", async () => {
+    await insertPasskey()
+    const { createSession } = await import("@/features/auth/server/session")
+    const { createRegistrationOptions } = await import(
+      "@/features/auth/server/webauthn"
+    )
+
+    await createSession("Mac")
+    await ageSessions()
+    await expect(createRegistrationOptions()).rejects.toMatchObject({
+      status: 403,
+      code: "reauth_required",
+    })
+  })
+
+  test("lets only one simultaneous request use a challenge", async () => {
+    await insertPasskey()
+    const { createAuthenticationOptions, verifyAuthentication } = await import(
+      "@/features/auth/server/webauthn"
+    )
+    verifyAuthenticationResponse.mockResolvedValue({
+      verified: true,
+      authenticationInfo: { newCounter: 1 },
+    })
+    await createAuthenticationOptions()
+    const cookie = cookieJar.get("gallery_challenge")!
+
+    const attempts = [1, 2, 3].map(() => {
+      cookieJar.set("gallery_challenge", cookie)
+      return verifyAuthentication({ id: "passkey-1" } as never, "Mac")
+    })
+    const results = await Promise.allSettled(attempts)
+    expect(results.filter(({ status }) => status === "fulfilled")).toHaveLength(1)
   })
 })
 
@@ -335,5 +433,17 @@ describe("recovery codes", () => {
     await expect(
       consumeRecoveryCode(rotated[0]!, "Mac")
     ).resolves.toBeUndefined()
+  })
+
+  test("lets only one simultaneous request use a code", async () => {
+    const { replaceRecoveryCodes, consumeRecoveryCode } = await import(
+      "@/features/auth/server/webauthn"
+    )
+    const [code] = await replaceRecoveryCodes()
+
+    const results = await Promise.allSettled(
+      [1, 2, 3].map(() => consumeRecoveryCode(code!, "Mac"))
+    )
+    expect(results.filter(({ status }) => status === "fulfilled")).toHaveLength(1)
   })
 })
