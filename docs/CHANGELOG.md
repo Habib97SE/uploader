@@ -13,6 +13,7 @@ Format: newest first. Dates are commit dates from the repository history.
 ### Added
 
 - Project documentation under `docs/` (overview, PRD, architecture, API, database, deployment, runbook, security, ADRs, developer guide, testing, disaster recovery, changelog, roadmap).
+- Deployment docs describe Vercel Git integration as the release path; local lint and tests are the pre-push gate.
 
 ## [0.1.0] — 2026-12-25
 

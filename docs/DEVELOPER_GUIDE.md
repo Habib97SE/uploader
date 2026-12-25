@@ -31,7 +31,7 @@ npm install
 npm run dev
 ```
 
-Useful checks before a change is done:
+Useful checks before a change is done. Vercel only runs `next build`, so these local checks are the real test gate before push:
 
 ```bash
 npm run lint

@@ -83,7 +83,7 @@ Approximate coverage today: about 60 Vitest files and 6 Playwright specs (naviga
 - `BLACKBLAZE_AUTHORIZE_URL` empty so listing fails
 - Expects “Could not load files”
 
-CI-oriented defaults: forbid `test.only`, retries 2, GitHub reporter, one worker on the main suite.
+When `CI` is set, Playwright forbids `test.only`, retries twice, and uses the GitHub reporter. Local runs (`CI` unset) use the list reporter and no retries. Vercel does not run this suite.
 
 ## Writing tests
 

@@ -120,10 +120,10 @@ npx playwright install
 
 ## Production notes
 
-- Set `NODE_ENV=production`.
+- Deploy with Vercel Git integration. There is no separate CI workflow; run lint and tests locally before push.
 - Use a hosted Turso URL. The app refuses a `file:` database when `VERCEL` is set, and requires `TURSO_DATABASE_URL` in production.
 - Set `WEBAUTHN_RP_ID` to the production hostname and `WEBAUTHN_ORIGIN` to the exact HTTPS origin.
-- Serve over HTTPS. Production cookies use the `__Host-` prefix and `Secure`.
+- Production cookies use the `__Host-` prefix and `Secure`.
 - See [Deployment](./DEPLOYMENT.md) and [Security](./SECURITY.md).
 
 ## Documentation map

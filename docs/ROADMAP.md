@@ -6,10 +6,10 @@ Planned work after the current v0.1.0 gallery. Order is priority, not a calendar
 
 | Item | Why |
 | --- | --- |
-| Add CI (lint, Vitest, build, Playwright) | Deployment guide currently has no in-repo pipeline |
-| Documented production deploy on the chosen host | Repeatable releases |
 | Turso backup schedule | Auth DB is not backed up by the app |
 | B2 versioning or replica | Media DR depends on B2 configuration |
+
+Production deploys already go through Vercel Git integration. Automated lint/test on every push is optional; it is not required for the current host.
 
 ## Next (owner safety)
 
