@@ -1,3 +1,5 @@
+import type { AuthenticationResponseJSON } from "@simplewebauthn/server"
+
 import { requireApiSession } from "@/features/auth/server/dal"
 import {
   assertSameOrigin,
@@ -21,12 +23,15 @@ export async function DELETE(request: Request) {
     const unauthorized = await requireApiSession()
     if (unauthorized) return unauthorized
 
-    const body = (await request.json()) as { id?: unknown } | null
+    const body = (await request.json()) as {
+      id?: unknown
+      confirmation?: AuthenticationResponseJSON
+    } | null
     if (typeof body?.id !== "string" || !body.id) {
       return jsonError("Missing passkey id", 400)
     }
 
-    await removePasskey(body.id)
+    await removePasskey(body.id, body.confirmation)
     return Response.json({ ok: true })
   } catch (error) {
     return authErrorResponse(error, "Could not remove that passkey")

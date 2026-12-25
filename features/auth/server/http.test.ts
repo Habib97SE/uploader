@@ -45,7 +45,10 @@ describe("authErrorResponse", () => {
     expect(locked.status).toBe(429)
 
     const unsigned = authErrorResponse(
-      new AuthError("Sign in required", { status: 401, code: "example" }),
+      new AuthError("Sign in required", {
+        status: 401,
+        details: { code: "example" },
+      }),
       "Could not start passkey setup"
     )
     expect(unsigned.status).toBe(401)

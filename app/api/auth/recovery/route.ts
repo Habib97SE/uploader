@@ -1,3 +1,5 @@
+import type { AuthenticationResponseJSON } from "@simplewebauthn/server"
+
 import {
   assertSameOrigin,
   authErrorResponse,
@@ -7,10 +9,9 @@ import {
   assertAuthAllowed,
   recordAuthAttempt,
 } from "@/features/auth/server/rate-limit"
-import { requireRecentSignIn } from "@/features/auth/server/session"
 import {
   consumeRecoveryCode,
-  replaceRecoveryCodes,
+  rotateRecoveryCodes,
 } from "@/features/auth/server/webauthn"
 
 const FALLBACK = "Could not use that recovery code"
@@ -25,11 +26,11 @@ export async function POST(request: Request) {
     const body = (await request.json()) as {
       code?: unknown
       rotate?: boolean
+      confirmation?: AuthenticationResponseJSON
     }
 
     if (body.rotate) {
-      await requireRecentSignIn()
-      const recoveryCodes = await replaceRecoveryCodes()
+      const recoveryCodes = await rotateRecoveryCodes(body.confirmation)
       return Response.json({ ok: true, recoveryCodes })
     }
 

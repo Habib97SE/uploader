@@ -33,6 +33,11 @@ const passkeys = [
   },
 ]
 
+const sessions = [
+  { id: "s-1", name: "Windows", createdAt: 1, lastSeenAt: 2, current: true },
+  { id: "s-2", name: "Android", createdAt: 1, lastSeenAt: 2, current: false },
+]
+
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
@@ -50,7 +55,7 @@ beforeEach(() => {
 
 describe("SecurityPanel", () => {
   test("lists registered devices and never-used status", () => {
-    render(<SecurityPanel initialPasskeys={passkeys} />)
+    render(<SecurityPanel initialPasskeys={passkeys} initialSessions={sessions} />)
 
     expect(screen.getByText("Mac")).toBeInTheDocument()
     expect(screen.getByText(/Never used/)).toBeInTheDocument()
@@ -67,7 +72,7 @@ describe("SecurityPanel", () => {
       )
     )
 
-    render(<SecurityPanel initialPasskeys={passkeys} />)
+    render(<SecurityPanel initialPasskeys={passkeys} initialSessions={sessions} />)
     fireEvent.click(
       screen.getByRole("button", { name: "Create new recovery codes" })
     )
@@ -82,7 +87,7 @@ describe("SecurityPanel", () => {
       vi.fn(async () => jsonResponse({ error: "Sign in required" }, 401))
     )
 
-    render(<SecurityPanel initialPasskeys={passkeys} />)
+    render(<SecurityPanel initialPasskeys={passkeys} initialSessions={sessions} />)
     fireEvent.click(
       screen.getByRole("button", { name: "Create new recovery codes" })
     )
@@ -96,7 +101,7 @@ describe("SecurityPanel", () => {
       vi.fn(async () => jsonResponse({ ok: true }))
     )
 
-    render(<SecurityPanel initialPasskeys={passkeys} />)
+    render(<SecurityPanel initialPasskeys={passkeys} initialSessions={sessions} />)
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }))
 
     await waitFor(() => {
@@ -104,40 +109,113 @@ describe("SecurityPanel", () => {
     })
   })
 
-  test("asks for a passkey and retries when the sign-in is too old", async () => {
-    startAuthentication.mockResolvedValue({ id: "pk-1" })
-    let rotations = 0
-    const fetchMock = vi.fn(async (url: string) => {
-      if (url !== "/api/auth/recovery") return jsonResponse({ ok: true })
-      rotations += 1
-      return rotations === 1
-        ? jsonResponse({ error: "Confirm", code: "reauth_required" }, 403)
-        : jsonResponse({ ok: true, recoveryCodes: ["AAAA-BBBB-CCCC"] })
-    })
+  test("signs the server's challenge and sends the request again", async () => {
+    startAuthentication.mockResolvedValue({ id: "signed" })
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) =>
+      String(init?.body).includes("confirmation")
+        ? jsonResponse({ ok: true, recoveryCodes: ["AAAA-BBBB-CCCC"] })
+        : jsonResponse(
+            {
+              error: "Confirm",
+              code: "confirmation_required",
+              options: { challenge: "c" },
+            },
+            403
+          )
+    )
     vi.stubGlobal("fetch", fetchMock)
 
-    render(<SecurityPanel initialPasskeys={passkeys} />)
+    render(<SecurityPanel initialPasskeys={passkeys} initialSessions={sessions} />)
     fireEvent.click(
       screen.getByRole("button", { name: "Create new recovery codes" })
     )
 
     expect(await screen.findByText("AAAA-BBBB-CCCC")).toBeInTheDocument()
-    expect(startAuthentication).toHaveBeenCalledTimes(1)
+    expect(startAuthentication).toHaveBeenCalledWith({
+      optionsJSON: { challenge: "c" },
+    })
+    expect(fetchMock.mock.lastCall?.[1]?.body).toBe(
+      JSON.stringify({ rotate: true, confirmation: { id: "signed" } })
+    )
+  })
+
+  test("waits for a second tap to create a passkey after confirming", async () => {
+    startAuthentication.mockResolvedValue({ id: "signed" })
+    startRegistration.mockResolvedValue({ id: "new" })
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url !== "/api/auth/register/options") {
+          return jsonResponse({ ok: true, passkeys })
+        }
+        return String(init?.body).includes("confirmation")
+          ? jsonResponse({ challenge: "registration" })
+          : jsonResponse(
+              { code: "confirmation_required", options: { challenge: "c" } },
+              403
+            )
+      })
+    )
+
+    render(<SecurityPanel initialPasskeys={passkeys} initialSessions={sessions} />)
+    fireEvent.click(screen.getByRole("button", { name: "Add this device" }))
+
+    const create = await screen.findByRole("button", { name: "Create passkey" })
+    expect(startRegistration).not.toHaveBeenCalled()
+    await waitFor(() => expect(create).toBeEnabled())
+    fireEvent.click(create)
+
+    expect(
+      await screen.findByRole("button", { name: "Add this device" })
+    ).toBeInTheDocument()
+    expect(startRegistration).toHaveBeenCalledWith({
+      optionsJSON: { challenge: "registration" },
+    })
+  })
+
+  test("signs out another device but offers no button for this one", async () => {
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) =>
+      jsonResponse(
+        init?.method === "DELETE" ? { ok: true } : { sessions: [sessions[0]] }
+      )
+    )
+    vi.stubGlobal("fetch", fetchMock)
+
+    render(<SecurityPanel initialPasskeys={passkeys} initialSessions={sessions} />)
+    expect(screen.getByText("Windows (this session)")).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: /^Sign out Windows/ })).toBeNull()
+
+    fireEvent.click(screen.getByRole("button", { name: /^Sign out Android/ }))
+    await waitFor(() => expect(screen.queryByText("Android")).toBeNull())
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/auth/sessions",
+      expect.objectContaining({
+        method: "DELETE",
+        body: JSON.stringify({ id: "s-2" }),
+      })
+    )
   })
 
   test("does not offer to remove the only passkey", () => {
-    render(<SecurityPanel initialPasskeys={passkeys} />)
+    render(<SecurityPanel initialPasskeys={passkeys} initialSessions={sessions} />)
     expect(screen.queryByRole("button", { name: /^Remove/ })).toBeNull()
   })
 
   test("removes a passkey only after confirmation", async () => {
     const iphone = { ...passkeys[0]!, id: "pk-2", name: "iPhone" }
     const fetchMock = vi.fn(async (_url: string, init?: RequestInit) =>
-      jsonResponse(init?.method === "DELETE" ? { ok: true } : { passkeys })
+      jsonResponse(
+        init?.method === "DELETE" ? { ok: true } : { passkeys, sessions }
+      )
     )
     vi.stubGlobal("fetch", fetchMock)
 
-    render(<SecurityPanel initialPasskeys={[...passkeys, iphone]} />)
+    render(
+      <SecurityPanel
+        initialPasskeys={[...passkeys, iphone]}
+        initialSessions={sessions}
+      />
+    )
     fireEvent.click(screen.getByRole("button", { name: /^Remove iPhone/ }))
     expect(fetchMock).not.toHaveBeenCalled()
 

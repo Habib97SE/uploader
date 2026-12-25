@@ -14,7 +14,7 @@ export function authErrorResponse(
 ) {
   if (error instanceof AuthError) {
     return Response.json(
-      { error: error.message, ...(error.code ? { code: error.code } : {}) },
+      { ...error.details, error: error.message },
       { status: error.status ?? defaultStatus }
     )
   }
@@ -41,12 +41,15 @@ export function assertSameOrigin(request: Request) {
   }
 }
 
-export function deviceNameFromUserAgent(userAgent: string | null) {
+export function deviceNameFromUserAgent(
+  userAgent: string | null,
+  fallback = "This device"
+) {
   const value = userAgent || ""
   if (/iPhone/i.test(value)) return "iPhone"
   if (/iPad/i.test(value)) return "iPad"
   if (/Android/i.test(value)) return "Android"
   if (/Mac OS X|Macintosh/i.test(value)) return "Mac"
   if (/Windows/i.test(value)) return "Windows"
-  return "This device"
+  return fallback
 }

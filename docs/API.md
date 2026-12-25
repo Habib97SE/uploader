@@ -18,11 +18,21 @@ Cookies are `HttpOnly`, `SameSite=Strict`, `Path=/`. Production cookies are `Sec
 
 `proxy.ts` rejects requests that lack a session cookie, except `/login` and `/api/auth/*`. Handlers that mutate auth or upload state also call `assertSameOrigin`: if an `Origin` header is present, it must be one of the configured `WEBAUTHN_ORIGIN` values. A missing `Origin` is allowed (some same-origin navigations omit it).
 
-Protected **non-auth** APIs also call `requireApiSession()`, which validates the session row, idle timeout (14 days), and absolute timeout (30 days).
+Protected **non-auth** APIs also call `requireApiSession()`, which validates the session row, idle timeout (2 days), and absolute timeout (7 days).
 
-### Recent sign-in
+### Passkey approval
 
-Actions that change who can sign in require a session created within the last 10 minutes. Otherwise they return **403** with `{ "error": "...", "code": "reauth_required" }`. Sign in again through the login endpoints, then repeat the request.
+Actions that change who can sign in need a new passkey signature. Send the request without one and the response is **403**:
+
+```json
+{
+  "error": "Confirm it is you with a passkey.",
+  "code": "confirmation_required",
+  "options": { "challenge": "..." }
+}
+```
+
+`options` is a WebAuthn `PublicKeyCredentialRequestOptionsJSON`. Sign it, then repeat the request with the `AuthenticationResponseJSON` in a `confirmation` field. The challenge lasts 5 minutes, works once, and is valid only for the same action, target, and session.
 
 ### Common status codes
 
@@ -30,7 +40,7 @@ Actions that change who can sign in require a session created within the last 10
 | --- | --- |
 | 400 | Validation or WebAuthn failure |
 | 401 | Not signed in, bad secret, bad recovery code, failed assertion |
-| 403 | Recent sign-in required, or `Origin` not allowed on upload routes (`Invalid origin`) |
+| 403 | Passkey approval required, or `Origin` not allowed on upload routes (`Invalid origin`) |
 | 404 | Preview target missing in B2 |
 | 410 | Legacy upload body endpoint |
 | 429 | Too many failed auth attempts |
@@ -77,13 +87,13 @@ Unlock first-time registration. Fails if a passkey already exists.
 Starts passkey registration.
 
 - If no passkeys exist, setup cookie is required (`Setup is locked`).
-- If passkeys exist, a [recent sign-in](#recent-sign-in) is required.
+- If passkeys exist, a session and [passkey approval](#passkey-approval) are required. A session started with a recovery code can add one passkey within 10 minutes without approval.
 
 **200:** WebAuthn `PublicKeyCredentialCreationOptionsJSON` (`residentKey: required`, `userVerification: required`, `attestation: none`). Sets the challenge cookie.
 
 ### `POST /api/auth/register/verify`
 
-**Body:** WebAuthn `RegistrationResponseJSON`. Setup access or a recent sign-in is checked again here.
+**Body:** WebAuthn `RegistrationResponseJSON`. Setup access or the session is checked again here, and the challenge must have been issued to the same session.
 
 **200:** `{ "ok": true, "recoveryCodes": ["XXXX-XXXX-XXXX", ...] | null }`
 
@@ -117,7 +127,7 @@ Two modes.
 
 **200:** `{ "ok": true }` and session cookie. Code is marked used.
 
-**Rotate** — [recent sign-in](#recent-sign-in) required
+**Rotate** — [passkey approval](#passkey-approval) required
 
 ```json
 { "rotate": true }
@@ -152,7 +162,7 @@ Public keys and counters are not returned.
 
 ### `DELETE /api/auth/passkeys`
 
-[Recent sign-in](#recent-sign-in) required.
+Session and [passkey approval](#passkey-approval) required.
 
 **Body:** `{ "id": "<credential id>" }`
 
@@ -161,6 +171,22 @@ Public keys and counters are not returned.
 **400:** missing id  
 **404:** unknown passkey  
 **409:** it is the last passkey
+
+### `GET /api/auth/sessions`
+
+Session required. Lists sessions that still work.
+
+**200:** `{ "sessions": [{ "id", "name", "createdAt", "lastSeenAt", "current" }] }`. `id` is the stored hash, which cannot be used to sign in.
+
+### `DELETE /api/auth/sessions`
+
+Session required. Signs out one device.
+
+**Body:** `{ "id": "<session id>" }`
+
+**200:** `{ "ok": true }`  
+**400:** missing id  
+**404:** already signed out
 
 ### `POST /api/auth/logout`
 

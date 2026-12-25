@@ -24,18 +24,33 @@ import {
   verifySecret,
 } from "@/features/auth/server/crypto"
 import { getAuthDb, getOwnerUserId } from "@/features/auth/server/db"
-import { AuthError } from "@/features/auth/server/errors"
+import {
+  AuthError,
+  CONFIRMATION_REQUIRED,
+} from "@/features/auth/server/errors"
 import { deviceNameFromUserAgent } from "@/features/auth/server/http"
 import {
   countPasskeys,
   createSession,
   destroyOtherSessions,
-  requireRecentSignIn,
+  requireActiveSession,
 } from "@/features/auth/server/session"
 
 const SETUP_TTL_SECONDS = 600
 
-type ChallengeKind = "registration" | "authentication"
+// What a challenge may be used for. Everything after sign-in is tied to one
+// session, so a challenge cannot be started in one session and used in another.
+const SIGN_IN = "authentication"
+const FIRST_REGISTRATION = "registration:first"
+const confirmedRegistration = (session: string) =>
+  `registration:confirmed:${session}`
+const recoveryRegistration = (session: string) =>
+  `registration:recovery:${session}`
+const recoveryGrant = (session: string) => `recovery-grant:${session}`
+const confirmation = (action: string, session: string) =>
+  `confirm:${action}:${session}`
+
+const RECOVERY_GRANT_MS = 1000 * 60 * 10
 
 function parseTransports(value: unknown): AuthenticatorTransport[] | undefined {
   if (typeof value !== "string" || !value) return undefined
@@ -47,7 +62,7 @@ function parseTransports(value: unknown): AuthenticatorTransport[] | undefined {
   }
 }
 
-async function saveChallenge(kind: ChallengeKind, challenge: string) {
+async function saveChallenge(kind: string, challenge: string) {
   const config = getAuthConfig()
   const db = await getAuthDb()
   const id = randomId(16)
@@ -66,7 +81,7 @@ async function saveChallenge(kind: ChallengeKind, challenge: string) {
   cookieStore.set(config.challengeCookie, id, cookieOptions(300))
 }
 
-async function takeChallenge(kind: ChallengeKind) {
+async function takeChallenge(...kinds: string[]) {
   const config = getAuthConfig()
   const cookieStore = await cookies()
   const id = cookieStore.get(config.challengeCookie)?.value
@@ -76,13 +91,14 @@ async function takeChallenge(kind: ChallengeKind) {
   const db = await getAuthDb()
   // One statement, so two simultaneous requests cannot both take a challenge.
   const result = await db.execute({
-    sql: "DELETE FROM challenges WHERE id = ? AND kind = ? RETURNING challenge, expires_at",
-    args: [id, kind],
+    sql: `DELETE FROM challenges WHERE id = ? AND kind IN (${kinds.map(() => "?").join(", ")})
+      RETURNING kind, challenge, expires_at`,
+    args: [id, ...kinds],
   })
 
   const row = result.rows[0]
   if (!row || Number(row.expires_at) < Date.now()) return null
-  return String(row.challenge)
+  return { kind: String(row.kind), challenge: String(row.challenge) }
 }
 
 export async function hasSetupAccess() {
@@ -127,15 +143,10 @@ export async function clearSetupAccess() {
   cookieStore.set(config.setupCookie, "", cookieOptions(0))
 }
 
-/** The first passkey needs setup access; later ones need a recent sign-in. */
-async function assertCanRegister() {
-  const isFirst = (await countPasskeys()) === 0
-  if (!isFirst) {
-    await requireRecentSignIn()
-  } else if (!(await hasSetupAccess())) {
+async function assertSetupAccess() {
+  if (!(await hasSetupAccess())) {
     throw new AuthError("Setup is locked")
   }
-  return isFirst
 }
 
 async function listPasskeys() {
@@ -165,9 +176,35 @@ export async function listPublicPasskeys() {
   }))
 }
 
-export async function createRegistrationOptions() {
+async function hasRecoveryGrant(session: string) {
+  const db = await getAuthDb()
+  const result = await db.execute({
+    sql: "SELECT 1 FROM challenges WHERE kind = ? AND expires_at > ?",
+    args: [recoveryGrant(session), Date.now()],
+  })
+  return result.rows.length > 0
+}
+
+/** Decides whether a passkey may be added, and on what grounds. */
+async function authorizeRegistration(confirmed?: AuthenticationResponseJSON) {
+  if ((await countPasskeys()) === 0) {
+    await assertSetupAccess()
+    return FIRST_REGISTRATION
+  }
+
+  const { idHash } = await requireActiveSession()
+  // After a recovery sign-in the owner may have no passkey left to confirm with.
+  if (await hasRecoveryGrant(idHash)) return recoveryRegistration(idHash)
+
+  await requireConfirmation("add-passkey", confirmed)
+  return confirmedRegistration(idHash)
+}
+
+export async function createRegistrationOptions(
+  confirmed?: AuthenticationResponseJSON
+) {
   const config = getAuthConfig()
-  await assertCanRegister()
+  const kind = await authorizeRegistration(confirmed)
 
   const ownerUserId = await getOwnerUserId()
   const existing = await listPasskeys()
@@ -188,7 +225,7 @@ export async function createRegistrationOptions() {
     },
   })
 
-  await saveChallenge("registration", options.challenge)
+  await saveChallenge(kind, options.challenge)
   return options
 }
 
@@ -197,15 +234,27 @@ export async function verifyRegistration(
   userAgent: string | null
 ) {
   const config = getAuthConfig()
-  const isFirst = await assertCanRegister()
-  const expectedChallenge = await takeChallenge("registration")
-  if (!expectedChallenge) {
+  const isFirst = (await countPasskeys()) === 0
+  let session = ""
+  if (isFirst) {
+    await assertSetupAccess()
+  } else {
+    session = (await requireActiveSession()).idHash
+  }
+
+  const taken = isFirst
+    ? await takeChallenge(FIRST_REGISTRATION)
+    : await takeChallenge(
+        confirmedRegistration(session),
+        recoveryRegistration(session)
+      )
+  if (!taken) {
     throw new AuthError("Registration expired. Try again.")
   }
 
   const verification = await verifyRegistrationResponse({
     response,
-    expectedChallenge,
+    expectedChallenge: taken.challenge,
     expectedOrigin: config.origins,
     expectedRPID: config.rpID,
     requireUserVerification: true,
@@ -218,6 +267,17 @@ export async function verifyRegistration(
   const { credential, credentialDeviceType, credentialBackedUp } =
     verification.registrationInfo
   const db = await getAuthDb()
+
+  // A recovery sign-in allows exactly one passkey to be added.
+  if (taken.kind === recoveryRegistration(session)) {
+    const grant = await db.execute({
+      sql: "DELETE FROM challenges WHERE kind = ? AND expires_at > ?",
+      args: [recoveryGrant(session), Date.now()],
+    })
+    if (grant.rowsAffected !== 1) {
+      throw new AuthError("Registration expired. Try again.")
+    }
+  }
 
   // The WHERE clause stops two simultaneous setups from both claiming the gallery.
   const inserted = await db.execute({
@@ -255,30 +315,72 @@ export async function verifyRegistration(
  * lost device would otherwise outlive its passkey. The last passkey stays:
  * an empty table would reopen first-time setup.
  */
-export async function removePasskey(id: string) {
-  const session = await requireRecentSignIn()
+export async function removePasskey(
+  id: string,
+  confirmed?: AuthenticationResponseJSON
+) {
   const db = await getAuthDb()
+  await requireActiveSession()
+
+  // Checked before asking for a passkey, so the owner is not prompted in vain.
+  const passkeys = await listPasskeys()
+  if (!passkeys.some((passkey) => passkey.id === id)) {
+    throw new AuthError("Unknown passkey", { status: 404 })
+  }
+  const isLast = new AuthError(
+    "Add another passkey before removing the last one",
+    { status: 409 }
+  )
+  if (passkeys.length === 1) throw isLast
+
+  const session = await requireConfirmation(`remove-passkey:${id}`, confirmed)
   const removed = await db.execute({
     sql: "DELETE FROM passkeys WHERE id = ? AND (SELECT COUNT(*) FROM passkeys) > 1",
     args: [id],
   })
-
-  if (removed.rowsAffected !== 1) {
-    const existing = await db.execute({
-      sql: "SELECT 1 FROM passkeys WHERE id = ?",
-      args: [id],
-    })
-    throw existing.rows.length > 0
-      ? new AuthError("Add another passkey before removing the last one", {
-          status: 409,
-        })
-      : new AuthError("Unknown passkey", { status: 404 })
-  }
+  if (removed.rowsAffected !== 1) throw isLast
 
   await destroyOtherSessions(session.idHash)
 }
 
+export async function rotateRecoveryCodes(
+  confirmed?: AuthenticationResponseJSON
+) {
+  await requireConfirmation("rotate-recovery-codes", confirmed)
+  return replaceRecoveryCodes()
+}
+
+/**
+ * Requires a passkey signature made for this action in this session. Without
+ * one, throws an error that carries the options the browser needs to make it.
+ * A stolen session is therefore not enough to change who can sign in.
+ */
+async function requireConfirmation(
+  action: string,
+  confirmed?: AuthenticationResponseJSON
+) {
+  const session = await requireActiveSession()
+  const kind = confirmation(action, session.idHash)
+
+  if (!confirmed) {
+    throw new AuthError("Confirm it is you with a passkey.", {
+      status: 403,
+      details: {
+        code: CONFIRMATION_REQUIRED,
+        options: await createAssertionOptions(kind),
+      },
+    })
+  }
+
+  await verifyAssertion(confirmed, kind, "Confirmation expired. Try again.")
+  return session
+}
+
 export async function createAuthenticationOptions() {
+  return createAssertionOptions(SIGN_IN)
+}
+
+async function createAssertionOptions(kind: string) {
   const config = getAuthConfig()
   const passkeys = await listPasskeys()
   if (passkeys.length === 0) {
@@ -294,7 +396,7 @@ export async function createAuthenticationOptions() {
     })),
   })
 
-  await saveChallenge("authentication", options.challenge)
+  await saveChallenge(kind, options.challenge)
   return options
 }
 
@@ -302,10 +404,19 @@ export async function verifyAuthentication(
   response: AuthenticationResponseJSON,
   userAgent: string | null
 ) {
+  await verifyAssertion(response, SIGN_IN, "Sign-in expired. Try again.")
+  await createSession(userAgent)
+}
+
+async function verifyAssertion(
+  response: AuthenticationResponseJSON,
+  kind: string,
+  expiredMessage: string
+) {
   const config = getAuthConfig()
-  const expectedChallenge = await takeChallenge("authentication")
-  if (!expectedChallenge) {
-    throw new AuthError("Sign-in expired. Try again.")
+  const taken = await takeChallenge(kind)
+  if (!taken) {
+    throw new AuthError(expiredMessage)
   }
 
   const db = await getAuthDb()
@@ -320,7 +431,7 @@ export async function verifyAuthentication(
 
   const verification = await verifyAuthenticationResponse({
     response,
-    expectedChallenge,
+    expectedChallenge: taken.challenge,
     expectedOrigin: config.origins,
     expectedRPID: config.rpID,
     requireUserVerification: true,
@@ -340,8 +451,6 @@ export async function verifyAuthentication(
     sql: "UPDATE passkeys SET counter = ?, last_used_at = ? WHERE id = ?",
     args: [verification.authenticationInfo.newCounter, Date.now(), response.id],
   })
-
-  await createSession(userAgent)
 }
 
 export async function replaceRecoveryCodes() {
@@ -379,7 +488,15 @@ export async function consumeRecoveryCode(code: string, userAgent: string | null
         args: [Date.now(), String(row.id)],
       })
       if (claimed.rowsAffected !== 1) break
-      await createSession(userAgent)
+      const session = await createSession(userAgent)
+      await db.execute({
+        sql: "INSERT INTO challenges (id, kind, challenge, expires_at) VALUES (?, ?, '', ?)",
+        args: [
+          randomId(16),
+          recoveryGrant(session),
+          Date.now() + RECOVERY_GRANT_MS,
+        ],
+      })
       return
     }
   }

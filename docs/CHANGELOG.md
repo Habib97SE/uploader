@@ -12,7 +12,8 @@ Format: newest first. Dates are commit dates from the repository history.
 - Finishing a passkey registration checks setup access or the session again.
 - "Sign out all devices" requires a session.
 - SVG uploads are rejected, and previews display only known photo and video types.
-- Adding or removing a passkey and rotating recovery codes require a sign-in within the last 10 minutes.
+- Adding or removing a passkey and rotating recovery codes each need a new passkey approval tied to that action and session.
+- Sessions end after 2 idle days or 7 days in total (previously 14 and 30).
 - Recovery codes and challenges cannot be reused by simultaneous requests.
 - Requests from other websites no longer use up the owner's sign-in attempts.
 - Scripts require a per-request nonce; API responses allow no scripts.
@@ -23,6 +24,7 @@ Format: newest first. Dates are commit dates from the repository history.
 ### Added
 
 - Remove a passkey from the Security page.
+- See active sessions on the Security page and sign out any of them.
 - GitHub Actions CI: dependency audit (fails on high/critical), lint, typecheck, Vitest, Playwright, and production build.
 - Vercel preview and production deploys from Actions after those checks pass.
 - Dependabot updates for npm and GitHub Actions.

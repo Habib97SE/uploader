@@ -48,7 +48,7 @@ Fix the environment and restart. Do not disable auth to “get the site up”.
 1. Production cookies are `__Host-gallery_session` and require HTTPS and `Path=/`.
 2. Confirm the browser is on the same host as `WEBAUTHN_ORIGIN`.
 3. If `AUTH_SESSION_SECRET` changed, existing cookies fail lookup; owner must sign in again.
-4. Idle > 14 days or age > 30 days expires the session.
+4. Idle > 2 days or age > 7 days expires the session.
 
 ### Passkey sign-in fails
 
@@ -71,8 +71,9 @@ On another signed-in device, open Security and remove the lost device’s passke
 ### Lost all passkeys
 
 1. Use a recovery code on `/login` → lands on `/security`.
-2. Add this device within 10 minutes. After that the app asks for a passkey; sign out and use another recovery code.
-3. Rotate recovery codes if the used code list is uncertain.
+2. Add this device within 10 minutes. After that the app asks for an existing passkey; if you have none, sign out and use another recovery code.
+3. Remove the lost passkeys. This asks for the passkey you just added.
+4. Rotate recovery codes if the used code list is uncertain.
 
 If recovery codes are also gone, see disaster recovery (controlled auth DB reset). Photos in B2 remain.
 

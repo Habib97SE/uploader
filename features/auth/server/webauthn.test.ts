@@ -13,7 +13,6 @@ import { cookieJar, cookieStoreMock } from "@/test/cookie-jar"
 import {
   createTempAuthDb,
   insertPasskey,
-  ageSessions,
   removeTempAuthDb,
   resetAuthState,
 } from "@/test/auth-harness"
@@ -40,6 +39,9 @@ vi.mock("@simplewebauthn/server", () => ({
 
 let tempDir = ""
 
+// verifyAuthenticationResponse is mocked, so only the challenge is checked here.
+const approval = { id: "passkey-1" } as never
+
 beforeAll(async () => {
   tempDir = await createTempAuthDb("uploader-webauthn-")
 })
@@ -57,6 +59,10 @@ beforeEach(async () => {
   generateRegistrationOptions.mockResolvedValue({ challenge: "reg-challenge" })
   generateAuthenticationOptions.mockResolvedValue({
     challenge: "auth-challenge",
+  })
+  verifyAuthenticationResponse.mockResolvedValue({
+    verified: true,
+    authenticationInfo: { newCounter: 1 },
   })
 })
 
@@ -148,7 +154,7 @@ describe("registration gates", () => {
     await expect(createRegistrationOptions()).rejects.toThrow("Sign in required")
   })
 
-  test("allows another passkey when a session is present", async () => {
+  test("allows another passkey after a passkey approval", async () => {
     await insertPasskey()
     const { createSession } = await import("@/features/auth/server/session")
     const { createRegistrationOptions } = await import(
@@ -156,7 +162,10 @@ describe("registration gates", () => {
     )
 
     await createSession("Mac")
-    await expect(createRegistrationOptions()).resolves.toEqual({
+    await expect(createRegistrationOptions()).rejects.toMatchObject({
+      status: 403,
+    })
+    await expect(createRegistrationOptions(approval)).resolves.toEqual({
       challenge: "reg-challenge",
     })
   })
@@ -177,7 +186,7 @@ describe("registration verification", () => {
     await createRegistrationOptions()
     const db = await getAuthDb()
     await db.execute({
-      sql: "UPDATE challenges SET expires_at = ? WHERE kind = 'registration'",
+      sql: "UPDATE challenges SET expires_at = ? WHERE kind = 'registration:first'",
       args: [Date.now() - 1],
     })
 
@@ -245,7 +254,8 @@ describe("registration verification", () => {
     })
 
     await createSession("Mac")
-    await createRegistrationOptions()
+    await createRegistrationOptions().catch(() => undefined)
+    await createRegistrationOptions(approval)
     await expect(
       verifyRegistration(
         { id: "cred-2", response: {} } as never,
@@ -283,18 +293,38 @@ describe("registration authorization", () => {
     await expect(countPasskeys()).resolves.toBe(1)
   })
 
-  test("needs a recent sign-in to add a passkey", async () => {
-    await insertPasskey()
-    const { createSession } = await import("@/features/auth/server/session")
-    const { createRegistrationOptions } = await import(
-      "@/features/auth/server/webauthn"
-    )
+  test("lets a recovery sign-in add exactly one passkey without approval", async () => {
+    await insertPasskey({ id: "lost" })
+    const {
+      consumeRecoveryCode,
+      createRegistrationOptions,
+      replaceRecoveryCodes,
+      verifyRegistration,
+    } = await import("@/features/auth/server/webauthn")
+    const [code] = await replaceRecoveryCodes()
+    await consumeRecoveryCode(code!, "Mac")
 
-    await createSession("Mac")
-    await ageSessions()
+    await createRegistrationOptions()
+    acceptPasskey("new")
+    await verifyRegistration({ id: "new", response: {} } as never, "Mac")
+
     await expect(createRegistrationOptions()).rejects.toMatchObject({
       status: 403,
-      code: "reauth_required",
+    })
+  })
+
+  test("does not extend the recovery exception to other sessions", async () => {
+    await insertPasskey()
+    const { consumeRecoveryCode, createRegistrationOptions, replaceRecoveryCodes } =
+      await import("@/features/auth/server/webauthn")
+    const { createSession } = await import("@/features/auth/server/session")
+    const [code] = await replaceRecoveryCodes()
+    await consumeRecoveryCode(code!, "Mac")
+
+    cookieJar.clear()
+    await createSession("other")
+    await expect(createRegistrationOptions()).rejects.toMatchObject({
+      status: 403,
     })
   })
 

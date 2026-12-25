@@ -11,8 +11,8 @@ vi.mock("next/headers", () => ({
   cookies: async () => cookieStoreMock(),
 }))
 
-const IDLE_TIMEOUT_MS = 1000 * 60 * 60 * 24 * 14
-const ABSOLUTE_TIMEOUT_MS = 1000 * 60 * 60 * 24 * 30
+const IDLE_TIMEOUT_MS = 1000 * 60 * 60 * 24 * 2
+const ABSOLUTE_TIMEOUT_MS = 1000 * 60 * 60 * 24 * 7
 
 let tempDir = ""
 
@@ -190,5 +190,20 @@ describe("session lifecycle", () => {
     const db = await getAuthDb()
     const rows = await db.execute("SELECT id_hash FROM sessions")
     expect(rows.rows).toHaveLength(1)
+  })
+
+  test("clears out expired sessions when someone signs in", async () => {
+    const { createSession } = await import("@/features/auth/server/session")
+    const { getAuthDb } = await import("@/features/auth/server/db")
+    const old = Date.now() - IDLE_TIMEOUT_MS - 1000
+    const db = await getAuthDb()
+    await db.execute({
+      sql: "INSERT INTO sessions (id_hash, created_at, expires_at, last_seen_at) VALUES ('old', ?, ?, ?)",
+      args: [old, Date.now() + 1000, old],
+    })
+
+    await createSession("Mac")
+    const rows = await db.execute("SELECT 1 FROM sessions WHERE id_hash = 'old'")
+    expect(rows.rows).toHaveLength(0)
   })
 })

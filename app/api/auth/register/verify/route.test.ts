@@ -114,7 +114,7 @@ describe("POST /api/auth/register/verify", () => {
     await createRegistrationOptions()
     const db = await getAuthDb()
     await db.execute({
-      sql: "UPDATE challenges SET expires_at = ? WHERE kind = 'registration'",
+      sql: "UPDATE challenges SET expires_at = ? WHERE kind = 'registration:first'",
       args: [Date.now() - 1],
     })
 

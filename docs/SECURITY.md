@@ -31,9 +31,9 @@ The proxy only checks that a session cookie exists. Authorization is enforced ag
 - **Passkeys (WebAuthn):** resident key required, user verification required, attestation `none`.
 - **RP ID / origin:** must match the deployed site. Production refuses to start auth config if they are missing.
 - **Setup:** first passkey requires `AUTH_SETUP_SECRET`, compared with `secretsMatch` (SHA-256 + `timingSafeEqual`). The setup cookie holds a random token whose hash is stored in `challenges`; it lasts 10 minutes. Setup access is checked again when the passkey is saved.
-- **Sessions:** 32-byte random ID in an HTTP-only cookie. Server stores SHA-256(`AUTH_SESSION_SECRET:id`). Idle 14 days, absolute 30 days.
+- **Sessions:** 32-byte random ID in an HTTP-only cookie. Server stores SHA-256(`AUTH_SESSION_SECRET:id`). Idle 2 days, absolute 7 days. The Security page lists active sessions and can sign out any of them.
 - **Recovery codes:** 8 codes, scrypt with random salt, single use. Rotation replaces the whole set.
-- **Recent sign-in:** adding or removing a passkey and rotating recovery codes require a sign-in within the last 10 minutes. The UI asks for a passkey when the sign-in is older.
+- **Passkey approval:** adding or removing a passkey and rotating recovery codes each need a new passkey signature. The challenge is tied to the action, its target, and the session, and works once. Exception: a recovery-code sign-in may add one passkey within 10 minutes, because the owner may have none left.
 - **Errors:** auth routes return only messages raised as `AuthError`. Anything else is logged and replaced with a generic message.
 - **No passwords** are stored.
 
@@ -45,8 +45,9 @@ There is one principal: the owner. Any valid session may:
 
 - list and preview all objects in the configured bucket
 - authorize uploads
-- add and remove passkeys (recent sign-in)
-- rotate recovery codes (recent sign-in)
+- add and remove passkeys (passkey approval)
+- rotate recovery codes (passkey approval)
+- list sessions and sign them out
 - sign out
 
 There is no per-file ACL. Protecting the session is equivalent to protecting the archive.
@@ -136,7 +137,8 @@ CI runs `npm audit --audit-level=high` on every pull request and `main` push. A 
 ## Known limitations
 
 - Objects cannot be deleted in the UI.
-- A stolen session stays useful for viewing and uploading until it expires or is signed out, and can change passkeys during the first 10 minutes after sign-in.
+- A stolen session can view, upload, and sign out devices until it expires (at most 7 days) or is signed out. It cannot change passkeys or recovery codes, except that a session stolen within 10 minutes of a recovery-code sign-in could add one passkey if the owner has not yet done so.
+- Session cookies are not bound to a device, so malware on a signed-in device can still copy one.
 - Proxy session check is cookie presence only (handlers still validate).
 - In-memory B2 auth cache lives 12 hours per process.
 - No audit log of uploads beyond B2’s own records.

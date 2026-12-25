@@ -1,4 +1,9 @@
-import { startAuthentication, startRegistration } from "@simplewebauthn/browser"
+import {
+  startAuthentication,
+  startRegistration,
+  type PublicKeyCredentialCreationOptionsJSON,
+  type PublicKeyCredentialRequestOptionsJSON,
+} from "@simplewebauthn/browser"
 
 export async function readError(response: Response) {
   const data = (await response.json().catch(() => null)) as {
@@ -23,29 +28,51 @@ export async function signInWithPasskey() {
 }
 
 /**
- * Sends a request that needs a recent sign-in. If the server says the sign-in
- * is too old, asks for a passkey and sends the request once more.
+ * Sends a request that changes who can sign in. The server answers with a
+ * challenge made for that exact request; the owner signs it with a passkey and
+ * the request is sent again with the signature.
  */
-export async function fetchWithRecentSignIn(url: string, init: RequestInit) {
-  const response = await fetch(url, init)
-  if (response.status !== 403) return response
+export async function fetchWithConfirmation(
+  url: string,
+  method: "POST" | "DELETE",
+  body: Record<string, unknown> = {}
+) {
+  const send = (payload: Record<string, unknown>) =>
+    fetch(url, {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    })
+
+  const response = await send(body)
+  if (response.status !== 403) return { response, confirmed: false }
 
   const data = (await response.clone().json().catch(() => null)) as {
     code?: string
+    options?: PublicKeyCredentialRequestOptionsJSON
   } | null
-  if (data?.code !== "reauth_required") return response
+  if (data?.code !== "confirmation_required" || !data.options) {
+    return { response, confirmed: false }
+  }
 
-  await signInWithPasskey()
-  return fetch(url, init)
+  const confirmation = await startAuthentication({ optionsJSON: data.options })
+  return { response: await send({ ...body, confirmation }), confirmed: true }
 }
 
-export async function registerPasskey() {
-  const optionsResponse = await fetchWithRecentSignIn(
+export async function startPasskeyRegistration() {
+  const { response, confirmed } = await fetchWithConfirmation(
     "/api/auth/register/options",
-    { method: "POST" }
+    "POST"
   )
-  if (!optionsResponse.ok) throw new Error(await readError(optionsResponse))
-  const optionsJSON = await optionsResponse.json()
+  if (!response.ok) throw new Error(await readError(response))
+  const optionsJSON =
+    (await response.json()) as PublicKeyCredentialCreationOptionsJSON
+  return { optionsJSON, confirmed }
+}
+
+export async function finishPasskeyRegistration(
+  optionsJSON: PublicKeyCredentialCreationOptionsJSON
+) {
   const attestation = await startRegistration({ optionsJSON })
   const verifyResponse = await fetch("/api/auth/register/verify", {
     method: "POST",
@@ -56,4 +83,10 @@ export async function registerPasskey() {
   return (await verifyResponse.json()) as {
     recoveryCodes: string[] | null
   }
+}
+
+/** Creates the first passkey, which needs no confirmation. */
+export async function registerPasskey() {
+  const { optionsJSON } = await startPasskeyRegistration()
+  return finishPasskeyRegistration(optionsJSON)
 }

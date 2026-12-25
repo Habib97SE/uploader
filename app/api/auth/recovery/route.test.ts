@@ -2,8 +2,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest"
 
 import { cookieStoreMock } from "@/test/cookie-jar"
+import { createSoftwarePasskey } from "@/test/software-passkey"
 import {
-  ageSessions,
   createTempAuthDb,
   removeTempAuthDb,
   resetAuthState,
@@ -89,34 +89,25 @@ describe("POST /api/auth/recovery", () => {
     })
   })
 
-  test("rotates recovery codes for a signed-in owner", async () => {
+  test("rotates recovery codes only with a passkey approval", async () => {
+    const passkey = await createSoftwarePasskey()
     const { createSession } = await import("@/features/auth/server/session")
     const { POST } = await import("@/app/api/auth/recovery/route")
 
     await createSession("Mac")
-    const response = await POST(recoveryRequest({ rotate: true }))
-    const payload = (await response.json()) as {
-      ok: boolean
-      recoveryCodes: string[]
-    }
+    const asked = await POST(recoveryRequest({ rotate: true }))
+    const challenge = await asked.json()
+    expect(asked.status).toBe(403)
+    expect(challenge).toMatchObject({ code: "confirmation_required" })
+    expect(challenge).not.toHaveProperty("recoveryCodes")
 
+    const confirmation = passkey.approve(challenge.options)
+    const response = await POST(recoveryRequest({ rotate: true, confirmation }))
     expect(response.status).toBe(200)
-    expect(payload.ok).toBe(true)
-    expect(payload.recoveryCodes).toHaveLength(8)
-  })
+    expect((await response.json()).recoveryCodes).toHaveLength(8)
 
-  test("needs a recent sign-in to rotate recovery codes", async () => {
-    const { createSession } = await import("@/features/auth/server/session")
-    const { POST } = await import("@/app/api/auth/recovery/route")
-
-    await createSession("Mac")
-    await ageSessions()
-    const response = await POST(recoveryRequest({ rotate: true }))
-
-    expect(response.status).toBe(403)
-    await expect(response.json()).resolves.toMatchObject({
-      code: "reauth_required",
-    })
+    const replayed = await POST(recoveryRequest({ rotate: true, confirmation }))
+    expect(replayed.status).toBe(401)
   })
 
   test("does not count foreign-origin requests as failed attempts", async () => {

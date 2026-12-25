@@ -59,7 +59,7 @@ The UI can add, list, and remove passkeys. The last passkey cannot be removed, b
 | --- | --- | --- |
 | `id_hash` | TEXT | PRIMARY KEY |
 | `created_at` | INTEGER | NOT NULL |
-| `expires_at` | INTEGER | NOT NULL (`created_at + 30 days`) |
+| `expires_at` | INTEGER | NOT NULL (`created_at + 7 days`) |
 | `last_seen_at` | INTEGER | NOT NULL |
 | `user_agent` | TEXT | nullable |
 
@@ -68,8 +68,8 @@ The UI can add, list, and remove passkeys. The last passkey cannot be removed, b
 Expiry rules (session deleted if any fail):
 
 - `now > expires_at`
-- `now - last_seen_at > 14 days`
-- `now - created_at > 30 days`
+- `now - last_seen_at > 2 days`
+- `now - created_at > 7 days`
 
 `last_seen_at` is updated at most every 5 minutes.
 
@@ -92,11 +92,25 @@ Rotate: `DELETE FROM recovery_codes`, then insert a new set. Consume: set `used_
 | Column | Type | Constraints |
 | --- | --- | --- |
 | `id` | TEXT | PRIMARY KEY |
-| `kind` | TEXT | NOT NULL (`registration`, `authentication`, or `setup`) |
+| `kind` | TEXT | NOT NULL (what the row may be used for; see below) |
 | `challenge` | TEXT | NOT NULL |
 | `expires_at` | INTEGER | NOT NULL (now + 5 minutes) |
 
 On save, expired rows are deleted. On consume, the row is deleted even if expired. The challenge ID is stored in the challenge cookie (5-minute max age). Challenges are single-use: one `DELETE ... RETURNING` statement reads and removes the row.
+
+`kind` values:
+
+| Kind | Use |
+| --- | --- |
+| `authentication` | Sign-in |
+| `registration:first` | First passkey |
+| `registration:confirmed:<session>` | Later passkey, after approval |
+| `registration:recovery:<session>` | Later passkey, after a recovery sign-in |
+| `confirm:<action>:<session>` | Passkey approval for one action |
+| `recovery-grant:<session>` | Not a challenge: lets a recovery sign-in add one passkey within 10 minutes |
+| `setup` | Not a challenge: setup access |
+
+`<session>` is the session's `id_hash`.
 
 `setup` rows record setup access: `id` is the SHA-256 of the setup cookie token, `challenge` is empty, and the row lasts 10 minutes. They are deleted once the first passkey is saved.
 

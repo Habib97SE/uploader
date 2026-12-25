@@ -63,9 +63,9 @@ Phone galleries fill quickly. Cloud photo products couple storage, identity, and
 | F-AUTH-1 | First setup requires `AUTH_SETUP_SECRET` while no passkeys exist | Must |
 | F-AUTH-2 | After setup, sign-in uses WebAuthn with user verification required | Must |
 | F-AUTH-3 | Passkeys are discoverable (resident keys) | Must |
-| F-AUTH-4 | Sessions use HTTP-only cookies; idle timeout 14 days; absolute timeout 30 days | Must |
+| F-AUTH-4 | Sessions use HTTP-only cookies; idle timeout 2 days; absolute timeout 7 days | Must |
 | F-AUTH-5 | Eight one-time recovery codes are issued at first registration and can be rotated | Must |
-| F-AUTH-6 | Owner can add and remove passkeys after a recent sign-in | Must |
+| F-AUTH-6 | Owner can add and remove passkeys with a passkey approval | Must |
 | F-AUTH-7 | Owner can sign out current session or all sessions | Must |
 | F-AUTH-8 | Auth endpoints are rate-limited (8 failures per IP per 15 minutes) | Must |
 | F-AUTH-9 | Unauthenticated page requests redirect to `/login`; unauthenticated APIs return 401 | Must |

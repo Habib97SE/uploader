@@ -14,9 +14,10 @@ import {
 } from "@/components/ui/card"
 import { RecoveryCodeList } from "@/features/auth/components/recovery-codes"
 import {
-  fetchWithRecentSignIn,
+  fetchWithConfirmation,
+  finishPasskeyRegistration,
   readError,
-  registerPasskey,
+  startPasskeyRegistration,
 } from "@/features/auth/lib/client"
 
 type Passkey = {
@@ -25,6 +26,16 @@ type Passkey = {
   createdAt: number
   lastUsedAt: number | null
 }
+
+type Session = {
+  id: string
+  name: string
+  createdAt: number
+  lastSeenAt: number
+  current: boolean
+}
+
+type RegistrationOptions = Parameters<typeof finishPasskeyRegistration>[0]
 
 function formatWhen(timestamp: number | null) {
   if (!timestamp) return "Never used"
@@ -36,11 +47,16 @@ function formatWhen(timestamp: number | null) {
 
 export function SecurityPanel({
   initialPasskeys,
+  initialSessions,
 }: {
   initialPasskeys: Passkey[]
+  initialSessions: Session[]
 }) {
   const router = useRouter()
   const [passkeys, setPasskeys] = useState<Passkey[]>(initialPasskeys)
+  const [sessions, setSessions] = useState<Session[]>(initialSessions)
+  const [registration, setRegistration] =
+    useState<RegistrationOptions | null>(null)
   const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -57,7 +73,14 @@ export function SecurityPanel({
     setBusy(true)
     setError(null)
     try {
-      await registerPasskey()
+      const started = await startPasskeyRegistration()
+      // Safari allows one passkey prompt per tap. If the owner just confirmed
+      // with one, creating the new passkey needs a second tap.
+      if (started.confirmed) {
+        setRegistration(started.optionsJSON)
+        return
+      }
+      await finishPasskeyRegistration(started.optionsJSON)
       await loadPasskeys()
     } catch (caught) {
       setError(
@@ -68,18 +91,66 @@ export function SecurityPanel({
     }
   }
 
-  async function removePasskey(id: string) {
+  async function createConfirmedPasskey(options: RegistrationOptions) {
     setBusy(true)
     setError(null)
     try {
-      const response = await fetchWithRecentSignIn("/api/auth/passkeys", {
+      await finishPasskeyRegistration(options)
+      await loadPasskeys()
+    } catch (caught) {
+      setError(
+        caught instanceof Error ? caught.message : "Could not add that device"
+      )
+    } finally {
+      setRegistration(null)
+      setBusy(false)
+    }
+  }
+
+  async function loadSessions() {
+    const response = await fetch("/api/auth/sessions")
+    if (!response.ok) throw new Error(await readError(response))
+    const data = (await response.json()) as { sessions: Session[] }
+    setSessions(data.sessions)
+  }
+
+  async function signOutDevice(id: string) {
+    setBusy(true)
+    setError(null)
+    try {
+      const response = await fetch("/api/auth/sessions", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id }),
       })
+      // 404 means it is already signed out, which is what was asked for.
+      if (!response.ok && response.status !== 404) {
+        throw new Error(await readError(response))
+      }
+      await loadSessions()
+    } catch (caught) {
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : "Could not sign out that device"
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function removePasskey(id: string) {
+    setBusy(true)
+    setError(null)
+    try {
+      const { response } = await fetchWithConfirmation(
+        "/api/auth/passkeys",
+        "DELETE",
+        { id }
+      )
       if (!response.ok) throw new Error(await readError(response))
       setConfirmingId(null)
-      await loadPasskeys()
+      await Promise.all([loadPasskeys(), loadSessions()])
     } catch (caught) {
       setError(
         caught instanceof Error ? caught.message : "Could not remove that device"
@@ -93,11 +164,11 @@ export function SecurityPanel({
     setBusy(true)
     setError(null)
     try {
-      const response = await fetchWithRecentSignIn("/api/auth/recovery", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ rotate: true }),
-      })
+      const { response } = await fetchWithConfirmation(
+        "/api/auth/recovery",
+        "POST",
+        { rotate: true }
+      )
       if (!response.ok) throw new Error(await readError(response))
       const data = (await response.json()) as { recoveryCodes: string[] }
       setRecoveryCodes(data.recoveryCodes)
@@ -198,13 +269,68 @@ export function SecurityPanel({
               </li>
             ))}
           </ul>
-          <Button
-            className="h-11 w-full cursor-pointer touch-manipulation"
-            disabled={busy}
-            onClick={() => void addPasskey()}
-          >
-            Add this device
-          </Button>
+          {registration ? (
+            <div className="space-y-2" role="status">
+              <p className="text-sm text-muted-foreground">
+                Confirmed. Now create the passkey for this device.
+              </p>
+              <Button
+                className="h-11 w-full cursor-pointer touch-manipulation"
+                disabled={busy}
+                onClick={() => void createConfirmedPasskey(registration)}
+              >
+                Create passkey
+              </Button>
+            </div>
+          ) : (
+            <Button
+              className="h-11 w-full cursor-pointer touch-manipulation"
+              disabled={busy}
+              onClick={() => void addPasskey()}
+            >
+              Add this device
+            </Button>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Where you’re signed in</CardTitle>
+          <CardDescription>
+            Sign out anything you don’t recognize, then review the passkeys above.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ul className="space-y-2">
+            {sessions.map((session) => (
+              <li
+                key={session.id}
+                className="flex items-center justify-between gap-3 rounded-xl bg-muted px-3 py-2 text-sm"
+              >
+                <div className="min-w-0">
+                  <p className="font-medium">
+                    {session.name}
+                    {session.current ? " (this session)" : ""}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Signed in {formatWhen(session.createdAt)} · Last active {formatWhen(session.lastSeenAt)}
+                  </p>
+                </div>
+                {session.current ? null : (
+                  <Button
+                    variant="ghost"
+                    className="h-11 shrink-0 cursor-pointer touch-manipulation"
+                    aria-label={`Sign out ${session.name}, signed in ${formatWhen(session.createdAt)}`}
+                    disabled={busy}
+                    onClick={() => void signOutDevice(session.id)}
+                  >
+                    Sign out
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
         </CardContent>
       </Card>
 

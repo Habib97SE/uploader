@@ -1,6 +1,6 @@
 import "server-only"
 
-export const REAUTH_REQUIRED = "reauth_required"
+export const CONFIRMATION_REQUIRED = "confirmation_required"
 
 /**
  * An error whose message is safe to show to an anonymous caller. Anything else
@@ -8,12 +8,16 @@ export const REAUTH_REQUIRED = "reauth_required"
  */
 export class AuthError extends Error {
   readonly status?: number
-  readonly code?: string
+  /** Extra fields for the JSON body, such as a machine-readable code. */
+  readonly details?: Record<string, unknown>
 
-  constructor(message: string, options: { status?: number; code?: string } = {}) {
+  constructor(
+    message: string,
+    options: { status?: number; details?: Record<string, unknown> } = {}
+  ) {
     super(message)
     this.name = "AuthError"
     this.status = options.status
-    this.code = options.code
+    this.details = options.details
   }
 }

@@ -33,16 +33,6 @@ export async function resetAuthState() {
   )
 }
 
-/** Makes every session too old for actions that need a recent sign-in. */
-export async function ageSessions() {
-  const { getAuthDb } = await import("@/features/auth/server/db")
-  const db = await getAuthDb()
-  await db.execute({
-    sql: "UPDATE sessions SET created_at = ?",
-    args: [Date.now() - 1000 * 60 * 11],
-  })
-}
-
 export async function insertPasskey(
   overrides: {
     id?: string

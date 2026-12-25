@@ -1,3 +1,5 @@
+import type { AuthenticationResponseJSON } from "@simplewebauthn/server"
+
 import {
   assertSameOrigin,
   authErrorResponse,
@@ -7,7 +9,10 @@ import { createRegistrationOptions } from "@/features/auth/server/webauthn"
 export async function POST(request: Request) {
   try {
     assertSameOrigin(request)
-    const options = await createRegistrationOptions()
+    const body = (await request.json().catch(() => null)) as {
+      confirmation?: AuthenticationResponseJSON
+    } | null
+    const options = await createRegistrationOptions(body?.confirmation)
     return Response.json(options)
   } catch (error) {
     return authErrorResponse(error, "Could not start passkey setup")

@@ -12,6 +12,16 @@ vi.mock("@/features/auth/server/webauthn", () => ({
   ],
 }))
 
+vi.mock("@/features/auth/server/dal", () => ({
+  requireSession: async () => ({ idHash: "current" }),
+}))
+
+vi.mock("@/features/auth/server/session", () => ({
+  listSessions: async (id: string) => [
+    { id, name: "iPhone", createdAt: 1, lastSeenAt: 1, current: true },
+  ],
+}))
+
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }),
 }))
@@ -26,5 +36,6 @@ describe("SecurityLoader", () => {
 
     expect(screen.getByText("Mac")).toBeInTheDocument()
     expect(screen.getByText(/Never used/)).toBeInTheDocument()
+    expect(screen.getByText("iPhone (this session)")).toBeInTheDocument()
   })
 })
