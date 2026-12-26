@@ -7,6 +7,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import { CollectionGrid, loadCollections } from "@/features/collections"
 import { FileList } from "@/features/files/components/file-list"
 import { FileStats } from "@/features/files/components/file-stats"
 import { FilesLoadError } from "@/features/files/components/files-load-error"
@@ -28,11 +29,17 @@ export async function FilesBrowser() {
 
   const files = result.files ?? []
   const monthDay = todayMonthDay()
+  const collectionsResult = await loadCollections(files)
 
   return (
     <div className="relative flex flex-col gap-4 pr-10">
       <OnThisDayCard files={files} monthDay={monthDay} />
       <FileStats files={files} />
+      <CollectionGrid
+        collections={collectionsResult.collections ?? []}
+        files={files}
+        error={collectionsResult.error}
+      />
       <Card>
         <CardHeader className="gap-1">
           <CardTitle>Backed up files</CardTitle>

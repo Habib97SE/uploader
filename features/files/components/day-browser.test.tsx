@@ -5,6 +5,10 @@ import type { StoredFile } from "@/features/files/lib/types"
 
 const listB2Files = vi.fn()
 
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
+}))
+
 vi.mock("@/features/files/server", () => ({
   listB2Files: (...args: unknown[]) => listB2Files(...args),
 }))

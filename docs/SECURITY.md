@@ -20,7 +20,7 @@ Gallery backup is a private, single-owner archive. The security goal is: only th
 ```text
 Internet → TLS → Next.js proxy → session validation → handler
                                       ↓
-                         Turso (auth)     B2 (media)
+                    Turso (auth + collections)     B2 (media)
 Browser ── direct upload token ──► B2 upload URL (short-lived)
 ```
 

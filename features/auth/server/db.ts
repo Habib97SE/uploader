@@ -77,6 +77,22 @@ async function migrate(db: Client) {
         created_at INTEGER NOT NULL,
         success INTEGER NOT NULL
       )`,
+      `CREATE TABLE IF NOT EXISTS collections (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        name_key TEXT NOT NULL UNIQUE,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      )`,
+      `CREATE TABLE IF NOT EXISTS collection_items (
+        collection_id TEXT NOT NULL,
+        file_name TEXT NOT NULL,
+        file_id TEXT,
+        added_at INTEGER NOT NULL,
+        PRIMARY KEY (collection_id, file_name)
+      )`,
+      `CREATE INDEX IF NOT EXISTS collection_items_file_name
+        ON collection_items (file_name)`,
     ],
     "write"
   )

@@ -1,6 +1,6 @@
 # Architecture
 
-Gallery backup is a Next.js App Router application. The browser talks to same-origin APIs for auth, upload authorization, and previews. Media bytes go from the browser to Backblaze B2. Auth state lives in libSQL. File metadata is not stored in SQL; listing reads B2.
+Gallery backup is a Next.js App Router application. The browser talks to same-origin APIs for auth, upload authorization, collections, and previews. Media bytes go from the browser to Backblaze B2. Auth state and virtual collection membership live in libSQL. File metadata is not stored in SQL; listing reads B2.
 
 ## Context
 
@@ -14,7 +14,7 @@ Gallery backup is a Next.js App Router application. The browser talks to same-or
        ▼                                ▼
 ┌─────────────┐                ┌──────────────────┐
 │ Backblaze B2│                │ Turso / SQLite   │
-│  bucket     │                │ auth tables      │
+│  bucket     │                │ auth+collections │
 └─────────────┘                └──────────────────┘
 ```
 
@@ -36,13 +36,17 @@ An e2e bypass (`E2E_AUTH_BYPASS=1`) is honored only when `NODE_ENV` is not produ
 | Route | Role |
 | --- | --- |
 | `/` | Upload dashboard |
-| `/files` | Gallery |
+| `/files` | Gallery and collection folders |
 | `/files/day/[day]` | Same month-day across years (`MM-DD`) |
+| `/files/collections/[id]` | One virtual collection |
 | `/login` | Setup and sign-in |
 | `/security` | Passkeys, recovery codes, sign-out |
 | `/api/auth/*` | Auth JSON APIs |
 | `/api/upload/*` | Upload authorize / part / complete |
 | `/api/files/preview` | Authenticated B2 download proxy |
+| `/api/collections` | List or create collections |
+| `/api/collections/[id]` | Read, rename, or delete a collection |
+| `/api/collections/[id]/items` | Add or remove a file in a collection |
 
 Authenticated pages wrap data loaders in `RequireAuth`, which redirects to `/login` if the session is invalid.
 
@@ -74,6 +78,10 @@ Server B2 helpers live in `features/upload/server/b2-direct.ts` and `lib/b2.ts`.
 ### Files feature (`features/files`)
 
 `listB2Files` pages `b2_list_file_names` (1000 per page), maps `fileInfo["taken-at"]`, and sorts newest capture first. Display helpers group by local date. Previews never expose B2 credentials; the route downloads with the account token and streams the body with `Cache-Control: private, no-store`.
+
+### Collections feature (`features/collections`)
+
+Collections are virtual folders. Turso stores names and B2 object keys. The Files page shows folder tiles; opening one lists member files that still exist in B2. Adding a file never creates a B2 prefix or copies the object ([ADR 0012](./adr/0012-collection-overlay.md)).
 
 ### Shared libraries (`lib/`)
 
@@ -126,6 +134,7 @@ Browser --GET /api/files/preview?fileName=...--> App --authorized GET--> B2
 | Photos and videos | B2 objects | Key prefix is UTC upload date |
 | Capture time | B2 `fileInfo.taken-at` | Milliseconds since epoch, as string |
 | Passkeys, sessions, recovery hashes, challenges, rate-limit rows | libSQL | See [Database](./DATABASE.md) |
+| Collection names and membership | libSQL | Overlay on B2 object keys; not a file catalog |
 | Secrets | Environment | Never written to the repo |
 
 ## Security boundaries

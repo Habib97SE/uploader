@@ -10,7 +10,7 @@ Upload, gallery, and auth each have UI, client helpers, and server logic. A refa
 ## Decision
 
 - `app/` owns routes and composes features.
-- `features/auth`, `features/upload`, `features/files` own domain UI and server code.
+- `features/auth`, `features/upload`, `features/files`, `features/collections` own domain UI and server code.
 - `lib/` holds cross-feature B2, media, and time helpers.
 - Feature `index.ts` files export UI entry points; `server.ts` re-exports server handlers where useful.
 - Server modules import `server-only`.

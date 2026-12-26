@@ -1,3 +1,4 @@
+import { FileActions } from "@/features/collections/components/file-actions"
 import { FileThumb } from "@/features/files/components/file-thumb"
 import {
   displayFileName,
@@ -15,18 +16,26 @@ import { formatBytes } from "@/lib/format-bytes"
 type FileListProps = {
   files: StoredFile[]
   grouping?: "month" | "year" | "date"
+  collectionId?: string
+  emptyMessage?: string
 }
 
-function FileRows({ files }: { files: StoredFile[] }) {
+function FileRows({
+  files,
+  collectionId,
+}: {
+  files: StoredFile[]
+  collectionId?: string
+}) {
   return (
     <ul className="space-y-3">
       {files.map((file) => (
-        <li key={file.fileId}>
+        <li key={file.fileId} className="flex items-start gap-1">
           <a
             href={previewUrl(file.fileName)}
             target="_blank"
             rel="noreferrer"
-            className="flex min-h-14 items-start gap-3 rounded-xl p-1 touch-manipulation hover:bg-primary/5"
+            className="flex min-h-14 min-w-0 flex-1 items-start gap-3 rounded-xl p-1 touch-manipulation hover:bg-primary/5"
           >
             <FileThumb file={file} />
             <div className="min-w-0 flex-1 space-y-1">
@@ -47,17 +56,23 @@ function FileRows({ files }: { files: StoredFile[] }) {
               </p>
             </div>
           </a>
+          <FileActions fileName={file.fileName} collectionId={collectionId} />
         </li>
       ))}
     </ul>
   )
 }
 
-export function FileList({ files, grouping = "month" }: FileListProps) {
+export function FileList({
+  files,
+  grouping = "month",
+  collectionId,
+  emptyMessage = "Nothing backed up yet. Upload photos or videos to see them here.",
+}: FileListProps) {
   if (files.length === 0) {
     return (
       <div className="rounded-xl border border-dashed border-primary/20 bg-primary/5 px-4 py-10 text-center text-sm text-muted-foreground">
-        Nothing backed up yet. Upload photos or videos to see them here.
+        {emptyMessage}
       </div>
     )
   }
@@ -68,7 +83,7 @@ export function FileList({ files, grouping = "month" }: FileListProps) {
         {groupFilesByYear(files).map(([year, yearFiles]) => (
           <section key={year} className="space-y-3">
             <h2 className="text-sm font-medium text-muted-foreground">{year}</h2>
-            <FileRows files={yearFiles} />
+            <FileRows files={yearFiles} collectionId={collectionId} />
           </section>
         ))}
       </div>
@@ -86,7 +101,7 @@ export function FileList({ files, grouping = "month" }: FileListProps) {
             >
               {formatDateHeading(dateKey)}
             </h2>
-            <FileRows files={groupedFiles} />
+            <FileRows files={groupedFiles} collectionId={collectionId} />
           </section>
         ))}
       </div>
@@ -112,7 +127,7 @@ export function FileList({ files, grouping = "month" }: FileListProps) {
               >
                 {formatDateHeading(dateKey)}
               </h3>
-              <FileRows files={groupedFiles} />
+              <FileRows files={groupedFiles} collectionId={collectionId} />
             </div>
           ))}
         </section>

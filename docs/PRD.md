@@ -17,7 +17,7 @@ Phone galleries fill quickly. Cloud photo products couple storage, identity, and
 | O3 | Avoid routing large media through the app server | Browser uploads directly to B2 after server authorization |
 | O4 | Browse by capture date, not upload date | EXIF / media timestamps stored as `taken-at` |
 | O5 | Recover access without a password database | Passkeys plus one-time recovery codes |
-| O6 | Keep operations small | One owner, one bucket, libSQL for auth state only |
+| O6 | Keep operations small | One owner, one bucket, libSQL for auth and collection membership |
 
 ## 3. Users
 
@@ -44,9 +44,10 @@ Phone galleries fill quickly. Cloud photo products couple storage, identity, and
 ### 4.3 Browse
 
 1. Owner opens Files.
-2. Sees counts, “On this day”, and files grouped by capture day.
+2. Sees counts, “On this day”, collection folders, and files grouped by capture day.
 3. Opens the file through the authenticated preview proxy (images also show a thumbnail).
 4. Opens `/files/day/MM-DD` for that calendar day across years.
+5. Adds a photo or video to a named collection from the file menu, then opens that collection as a folder on Files.
 
 ### 4.4 Device and recovery management
 
@@ -95,12 +96,15 @@ Phone galleries fill quickly. Cloud photo products couple storage, identity, and
 | F-GAL-4 | “On this day” aggregates the same month-day across years | Must |
 | F-GAL-5 | Previews are streamed through `/api/files/preview` | Must |
 | F-GAL-6 | Listing failures show an error, not an empty gallery | Must |
+| F-GAL-7 | Owner can create named collections and add gallery files to them | Must |
+| F-GAL-8 | Collections appear as folders on Files and never create B2 prefixes | Must |
+| F-GAL-9 | Owner can remove a file from a collection, rename a collection, or delete a collection without deleting media | Must |
 
 ### 5.4 Explicit non-goals (current version)
 
 - Multi-user accounts, roles, or sharing links
 - Deleting or renaming objects from the UI
-- Albums, search, maps, or editing
+- Search, maps, or editing
 - Background native iOS backup
 - Public CDN URLs for media
 - Server-side transcoding or thumbnail generation
@@ -119,7 +123,7 @@ Phone galleries fill quickly. Cloud photo products couple storage, identity, and
 ## 7. Constraints
 
 - Single owner identity stored as `meta.owner_user_id`.
-- B2 is the system of record for media. The SQL database does not store file rows.
+- B2 is the system of record for media. The SQL database does not store file rows; it may store collection membership keys.
 - WebAuthn origin and RP ID must match the deployed hostname.
 - Direct uploads require the browser to reach Backblaze hosts allowed by CSP.
 

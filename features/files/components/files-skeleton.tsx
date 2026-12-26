@@ -43,6 +43,22 @@ export function FilesSkeleton() {
       </div>
       <Card>
         <CardHeader className="gap-1">
+          <CardTitle>Collections</CardTitle>
+          <CardDescription>Loading collections.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            {Array.from({ length: 3 }).map((_, index) => (
+              <div
+                key={index}
+                className="aspect-square animate-pulse rounded-xl bg-primary/10"
+              />
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader className="gap-1">
           <CardTitle>Backed up files</CardTitle>
           <CardDescription>Loading files from your private storage.</CardDescription>
         </CardHeader>

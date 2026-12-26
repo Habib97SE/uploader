@@ -2,7 +2,7 @@
 
 Two stores are used:
 
-1. **libSQL / SQLite (Turso)** — authentication and session state only.
+1. **libSQL / SQLite (Turso)** — authentication and session state, plus virtual collection membership.
 2. **Backblaze B2** — photo and video objects plus capture timestamps.
 
 There is no ORM and no checked-in migration folder. `getAuthDb()` runs `CREATE TABLE IF NOT EXISTS` on first use.
@@ -127,6 +127,35 @@ On each check, rows older than 15 minutes are deleted. If an IP has **8 or more*
 
 No unique constraint on `ip`. Volume is bounded by cleanup.
 
+## Collection schema
+
+Virtual folders. B2 object keys are stored as membership; files themselves stay in the bucket ([ADR 0012](./adr/0012-collection-overlay.md)).
+
+### `collections`
+
+| Column | Type | Constraints |
+| --- | --- | --- |
+| `id` | TEXT | PRIMARY KEY |
+| `name` | TEXT | NOT NULL |
+| `name_key` | TEXT | NOT NULL UNIQUE (lowercase name) |
+| `created_at` | INTEGER | NOT NULL |
+| `updated_at` | INTEGER | NOT NULL |
+
+Names are trimmed, 1–60 characters, unique without regard to case.
+
+### `collection_items`
+
+| Column | Type | Constraints |
+| --- | --- | --- |
+| `collection_id` | TEXT | NOT NULL |
+| `file_name` | TEXT | NOT NULL (B2 object key) |
+| `file_id` | TEXT | nullable snapshot at add time |
+| `added_at` | INTEGER | NOT NULL |
+
+Primary key: `(collection_id, file_name)`. Index: `collection_items_file_name`.
+
+Reads join `file_name` to `listB2Files()`. Keys missing from B2 are hidden. Deleting a collection deletes membership rows only.
+
 ## Relationships
 
 There are no foreign keys. Logical relationships:
@@ -138,6 +167,8 @@ sessions            →  owner (implicit)
 recovery_codes      →  owner (implicit)
 challenges          →  browser cookie, not a user row
 auth_attempts       →  client IP
+collections         →  owner (implicit)
+collection_items    →  collections.id and B2 object key (not a SQL FK)
 ```
 
 SQLite PRIMARY KEY implies a unique index on each table’s key column. No other indexes are declared. For this single-owner workload that is sufficient. If `auth_attempts` grew without the TTL delete, an index on `(ip, created_at)` would be the first addition.
@@ -199,4 +230,4 @@ WAL/SHM siblings may appear next to SQLite files. `.data/` is gitignored.
 
 ## Backup implications
 
-Losing the auth database does **not** delete photos. It does destroy passkeys, sessions, and recovery hashes. Restore procedure: [Disaster recovery](./DISASTER_RECOVERY.md).
+Losing the auth database does **not** delete photos. It does destroy passkeys, sessions, recovery hashes, and collection membership. Restore procedure: [Disaster recovery](./DISASTER_RECOVERY.md).

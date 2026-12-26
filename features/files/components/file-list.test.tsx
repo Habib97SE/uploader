@@ -1,5 +1,9 @@
 import { render, screen } from "@testing-library/react"
-import { describe, expect, test } from "vitest"
+import { describe, expect, test, vi } from "vitest"
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
+}))
 
 import { FileList } from "@/features/files/components/file-list"
 import type { StoredFile } from "@/features/files/lib/types"
@@ -35,6 +39,9 @@ describe("FileList", () => {
       "href",
       "/api/files/preview?fileName=2024-06-15%2F1718452800000-holiday.jpg"
     )
+    expect(
+      screen.getByRole("button", { name: "Actions for holiday.jpg" })
+    ).toBeInTheDocument()
   })
 
   test("can group by year", () => {

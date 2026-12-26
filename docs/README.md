@@ -11,6 +11,7 @@ The product name in the UI is **Gallery backup**. The repository name is `upload
 - Uploads files **directly from the browser to Backblaze B2**. The Next.js server authorizes each upload; it does not proxy file bytes.
 - Stores a capture timestamp (`taken-at`) on each object so the gallery can group files by the day they were taken.
 - Lists backed-up files, shows storage stats, and surfaces “On this day” memories across years.
+- Lets the owner group photos and videos into virtual collections that appear as folders without creating B2 prefixes.
 - Proxies file previews through an authenticated API so the bucket stays private.
 
 This is a **single-owner** application. There is no multi-user account model, sharing, or public gallery.
@@ -154,7 +155,8 @@ components/          Shared UI (header, mobile bar, shadcn primitives)
 features/auth/       Passkeys, sessions, recovery, login UI
 features/upload/     Direct-to-B2 upload queue and server handlers
 features/files/      Gallery listing, grouping, previews
-lib/                 B2 client, media helpers, timestamps
+features/collections/ Virtual collections and membership APIs
+lib/                 B2 client, media helpers, timestamps, shared DB
 e2e/                 Playwright specs and mock B2
 test/                Vitest harnesses
 docs/                Project documentation

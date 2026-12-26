@@ -12,9 +12,10 @@ import type { StoredFile } from "@/features/files/lib/types"
 
 type FileThumbProps = {
   file: StoredFile
+  className?: string
 }
 
-export function FileThumb({ file }: FileThumbProps) {
+export function FileThumb({ file, className }: FileThumbProps) {
   const [failed, setFailed] = useState(false)
   const isImage = isImageContent(file)
   const isVideo = isVideoContent(file)
@@ -28,10 +29,23 @@ export function FileThumb({ file }: FileThumbProps) {
         alt=""
         loading="lazy"
         onError={() => setFailed(true)}
-        className="size-14 shrink-0 rounded-xl object-cover ring-1 ring-foreground/10"
+        className={
+          className ??
+          "size-14 shrink-0 rounded-xl object-cover ring-1 ring-foreground/10"
+        }
       />
     )
   }
 
-  return <MediaFallback isImage={isImage} isVideo={isVideo} />
+  return (
+    <MediaFallback
+      isImage={isImage}
+      isVideo={isVideo}
+      className={
+        className
+          ? `flex items-center justify-center rounded-xl bg-primary/10 text-primary ${className}`
+          : undefined
+      }
+    />
+  )
 }

@@ -23,6 +23,7 @@ Format: newest first. Dates are commit dates from the repository history.
 
 ### Added
 
+- Virtual collections: folder tiles on Files, a per-file menu to add media, and a collection page to view, rename, or delete a list without moving objects in B2.
 - Remove a passkey from the Security page.
 - See active sessions on the Security page and sign out any of them.
 - GitHub Actions CI: dependency audit (fails on high/critical), lint, typecheck, Vitest, Playwright, and production build.

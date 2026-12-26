@@ -9,8 +9,16 @@ vi.mock("next/cache", () => ({
   io: async () => undefined,
 }))
 
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
+}))
+
 vi.mock("@/features/files/server", () => ({
   listB2Files: (...args: unknown[]) => listB2Files(...args),
+}))
+
+vi.mock("@/features/collections/server", () => ({
+  listCollections: async () => [],
 }))
 
 const photo: StoredFile = {
@@ -36,6 +44,7 @@ describe("FilesBrowser", () => {
     render(await FilesBrowser())
 
     expect(screen.getByText("Backed up files")).toBeInTheDocument()
+    expect(screen.getByText("Collections")).toBeInTheDocument()
     expect(screen.getByText("holiday.jpg")).toBeInTheDocument()
     expect(screen.getByText("Files")).toBeInTheDocument()
   })

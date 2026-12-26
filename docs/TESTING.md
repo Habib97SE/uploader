@@ -58,6 +58,7 @@ Approximate coverage today: about 60 Vitest files and 6 Playwright specs (naviga
 - **Auth:** config (production / Vercel rules), crypto, sessions and expiry, HTTP helpers, WebAuthn flows, rate limit, DAL, e2e bypass flags
 - **Upload:** authorize validation, simple vs large mode, complete verification, cancel, client queue concurrency, EXIF taken-at
 - **Files:** grouping, on-this-day, preview route, load error
+- **Collections:** name rules, membership overlay, collection APIs, folder tiles, file menu
 - **B2:** object keys, sanitization, list mapping, auth cache retry
 - **Proxy:** public login/auth paths, redirect, API 401, bypass disabled in production
 

@@ -362,14 +362,59 @@ Gallery pages list files on the server via `listB2Files()`; there is no public J
 
 ---
 
+## Collections APIs
+
+Session required. Mutations also call `assertSameOrigin`. Collection names are trimmed, 1–60 characters, unique without regard to case. `fileName` must pass `isSafeObjectKey` and, when adding, exist in the current B2 list.
+
+### `GET /api/collections`
+
+**200:** `{ "collections": [{ "id", "name", "itemCount", "coverFileName", "createdAt", "updatedAt" }] }`
+
+Optional `fileName` query: `{ "collections": [{ "id", "name", "containsFile" }] }` for the add-to-collection modal.
+
+### `POST /api/collections`
+
+Body: `{ "name": "Trip" }`  
+**201:** `{ "collection": { ... } }`  
+**400** invalid name · **409** duplicate name
+
+### `GET /api/collections/[id]`
+
+**200:** collection summary plus `fileNames` that still exist in B2  
+**404:** unknown id
+
+### `PATCH /api/collections/[id]`
+
+Body: `{ "name": "Holiday" }`  
+**200:** updated collection · **404** · **409** duplicate name
+
+### `DELETE /api/collections/[id]`
+
+Deletes the collection and membership rows. Does not delete B2 objects.  
+**200:** `{ "ok": true }` · **404**
+
+### `POST /api/collections/[id]/items`
+
+Body: `{ "fileName": "<objectKey>" }`  
+**200:** updated collection. Adding a file already in the collection is a no-op.  
+**400** unsafe name · **404** collection or gallery file missing
+
+### `DELETE /api/collections/[id]/items`
+
+Body: `{ "fileName": "<objectKey>" }`  
+**200:** updated collection · **404** unknown collection
+
+---
+
 ## Page routes (HTML)
 
 | Path | Auth | Notes |
 | --- | --- | --- |
 | `/login` | Public | Setup or sign-in UI |
 | `/` | Session | Upload |
-| `/files` | Session | Gallery |
+| `/files` | Session | Gallery and collection folders |
 | `/files/day/[day]` | Session | `day` must be `MM-DD` |
+| `/files/collections/[id]` | Session | One virtual collection |
 | `/security` | Session | Devices and recovery |
 
 Unauthenticated HTML requests redirect to `/login`.

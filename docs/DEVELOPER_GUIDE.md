@@ -58,7 +58,8 @@ components/              Shared chrome and shadcn primitives
 features/auth/           Login, sessions, WebAuthn, security UI
 features/upload/         Queue UI, client upload, B2 authorize/complete
 features/files/          Listing UI, date grouping, load helpers
-lib/                     B2 account client, media detection, taken-at
+features/collections/    Virtual folders, membership APIs, collection UI
+lib/                     B2 account client, media detection, taken-at, shared DB
 proxy.ts                 Cookie gate
 e2e/                     Playwright + mock B2
 test/                    Auth env harness, cookie jar, EXIF fixtures
@@ -74,7 +75,7 @@ Client Components are marked `"use client"`. Pages that need a session wrap load
 - JSON APIs return `{ error: string }` on failure.
 - Validate object keys with `isSafeObjectKey` before touching B2 downloads or completing uploads.
 - Mutating browser APIs that change auth or start uploads should call `assertSameOrigin`.
-- Do not add a SQL table for files unless ADR 0005 is revisited.
+- Do not add a SQL table for files unless ADR 0005 is revisited. Collection membership may store B2 object keys ([ADR 0012](./adr/0012-collection-overlay.md)).
 - Do not reintroduce uploading file bodies through `/api/upload`.
 - Date display helpers belong in `features/files/lib/display.ts`.
 - Timestamp plausibility belongs in `lib/taken-at.ts`.
