@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test"
 
-import { E2E_RECOVERY_CODE } from "../helpers"
+import { AUTH_URL, E2E_RECOVERY_CODE } from "../helpers"
 import { seedLoginDatabase } from "../seed-auth"
 
 test("a session alone cannot rotate recovery codes; a passkey can", async ({
@@ -36,6 +36,7 @@ test("a session alone cannot rotate recovery codes; a passkey can", async ({
 
   // The same cookie, used without a passkey, gets a challenge and no codes.
   const bare = await page.request.post("/api/auth/recovery", {
+    headers: { origin: AUTH_URL },
     data: { rotate: true },
   })
   expect(bare.status()).toBe(403)

@@ -33,10 +33,8 @@ export function getRequestIp(request: Request) {
 
 export function assertSameOrigin(request: Request) {
   const origin = request.headers.get("origin")
-  if (!origin) return
-
   const allowed = getAuthConfig().origins
-  if (!allowed.includes(origin)) {
+  if (!origin || !allowed.includes(origin)) {
     throw new AuthError("Invalid origin")
   }
 }

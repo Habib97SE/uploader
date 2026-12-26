@@ -31,13 +31,12 @@ export async function GET(request: Request) {
     return new Response(response.body, {
       headers: {
         "Content-Type": inline ? contentType : "application/octet-stream",
-        "Cache-Control": "private, max-age=60",
+        "Cache-Control": "private, no-store",
         "Content-Disposition": inline ? "inline" : "attachment",
       },
     })
   } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "Could not open that file"
-    return Response.json({ error: message }, { status: 500 })
+    console.error("Could not open that file", error)
+    return Response.json({ error: "Could not open that file" }, { status: 500 })
   }
 }

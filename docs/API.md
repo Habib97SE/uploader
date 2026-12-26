@@ -16,7 +16,7 @@ The app is a **single-owner** gallery. There are no API keys for the owner UI.
 
 Cookies are `HttpOnly`, `SameSite=Strict`, `Path=/`. Production cookies are `Secure`.
 
-`proxy.ts` rejects requests that lack a session cookie, except `/login` and `/api/auth/*`. Handlers that mutate auth or upload state also call `assertSameOrigin`: if an `Origin` header is present, it must be one of the configured `WEBAUTHN_ORIGIN` values. A missing `Origin` is allowed (some same-origin navigations omit it).
+`proxy.ts` rejects requests that lack a session cookie, except `/login` and `/api/auth/*`. Handlers that mutate auth or upload state also call `assertSameOrigin`: `Origin` must be present and one of the configured `WEBAUTHN_ORIGIN` values.
 
 Protected **non-auth** APIs also call `requireApiSession()`, which validates the session row, idle timeout (2 days), and absolute timeout (7 days).
 
@@ -350,7 +350,7 @@ At least two part hashes are required. If finish fails but B2 already shows the 
 Session required. `fileName` must pass `isSafeObjectKey`.
 
 **200:** raw file body  
-Headers: upstream `Content-Type` with `Content-Disposition: inline` for allowlisted photo/video types, otherwise `application/octet-stream` with `Content-Disposition: attachment`; `Cache-Control: private, max-age=60`
+Headers: upstream `Content-Type` with `Content-Disposition: inline` for allowlisted photo/video types, otherwise `application/octet-stream` with `Content-Disposition: attachment`; `Cache-Control: private, no-store`
 
 **400:** missing or unsafe name (`Missing file name`)  
 **401:** not signed in  

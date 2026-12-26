@@ -8,8 +8,7 @@ export async function loadFiles(): Promise<
   try {
     return { files: await listB2Files() }
   } catch (error) {
-    return {
-      error: error instanceof Error ? error.message : "Could not load files",
-    }
+    console.error("Could not load files", error)
+    return { error: "Could not load files" }
   }
 }

@@ -1,8 +1,6 @@
 "use client"
 
 import { useState } from "react"
-import { useRouter } from "next/navigation"
-
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import {
@@ -52,7 +50,6 @@ export function SecurityPanel({
   initialPasskeys: Passkey[]
   initialSessions: Session[]
 }) {
-  const router = useRouter()
   const [passkeys, setPasskeys] = useState<Passkey[]>(initialPasskeys)
   const [sessions, setSessions] = useState<Session[]>(initialSessions)
   const [registration, setRegistration] =
@@ -191,8 +188,7 @@ export function SecurityPanel({
         body: JSON.stringify({ all }),
       })
       if (!response.ok) throw new Error(await readError(response))
-      router.replace("/login")
-      router.refresh()
+      window.location.replace("/login")
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not sign out")
       setBusy(false)

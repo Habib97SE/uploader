@@ -93,7 +93,7 @@ describe("GET /api/files/preview", () => {
 
     expect(response.status).toBe(200)
     expect(response.headers.get("content-type")).toBe("image/jpeg")
-    expect(response.headers.get("cache-control")).toBe("private, max-age=60")
+    expect(response.headers.get("cache-control")).toBe("private, no-store")
     await expect(response.text()).resolves.toBe("image-bytes")
   })
 

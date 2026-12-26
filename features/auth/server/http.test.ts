@@ -122,12 +122,12 @@ describe("getRequestIp", () => {
 })
 
 describe("assertSameOrigin", () => {
-  test("allows requests with no Origin header", () => {
+  test("rejects requests with no Origin header", () => {
     const request = new Request("http://localhost:3000/api/upload/authorize", {
       method: "POST",
     })
 
-    expect(() => assertSameOrigin(request)).not.toThrow()
+    expect(() => assertSameOrigin(request)).toThrow("Invalid origin")
   })
 
   test("allows a configured origin", () => {

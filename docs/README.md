@@ -54,8 +54,8 @@ Fill in `.env`. Do not commit `.env` or `.env.production`.
 | `BLACKBLAZE_BUCKET_ID` | If the key is not bucket-restricted | Bucket ID fallback when authorize does not return one |
 | `BLACKBLAZE_BUCKET_NAME` | Recommended | Display name and download URL bucket name |
 | `BLACKBLAZE_BUCKET_KEY_NAME` | No | Present in `.env.example`; unused by the app |
-| `BLACKBLAZE_AUTHORIZE_URL` | No | Override for `b2_authorize_account` (used by e2e mock B2) |
-| `AUTH_SETUP_SECRET` | Yes | One-time secret that unlocks first passkey registration |
+| `BLACKBLAZE_AUTHORIZE_URL` | No | Override for `b2_authorize_account`. Production accepts only the Backblaze authorize URL; local development and e2e may use a loopback mock |
+| `AUTH_SETUP_SECRET` | Yes | One-time secret that unlocks first passkey registration; at least 16 characters |
 | `AUTH_SESSION_SECRET` | Yes | HMAC-style secret used when hashing session IDs |
 | `WEBAUTHN_RP_ID` | Production yes | Relying party ID, usually the site hostname (`localhost` in development) |
 | `WEBAUTHN_RP_NAME` | No | Display name; defaults to `Gallery backup` |

@@ -137,6 +137,7 @@ export function LoginPanel() {
           <Button
             className="h-11 w-full cursor-pointer touch-manipulation"
             onClick={() => {
+              setRecoveryCodes(null)
               router.replace("/")
               router.refresh()
             }}

@@ -81,4 +81,21 @@ describe("POST /api/auth/register/options", () => {
     expect(response.status).toBe(400)
     await expect(response.json()).resolves.toEqual({ error: "Invalid origin" })
   })
+
+  test("returns 429 when the IP is locked out", async () => {
+    const { recordAuthAttempt } = await import(
+      "@/features/auth/server/rate-limit"
+    )
+    const { POST } = await import("@/app/api/auth/register/options/route")
+
+    for (let index = 0; index < 8; index += 1) {
+      await recordAuthAttempt("local", false)
+    }
+
+    const response = await POST(optionsRequest())
+    expect(response.status).toBe(429)
+    await expect(response.json()).resolves.toEqual({
+      error: "Too many sign-in attempts. Try again later.",
+    })
+  })
 })

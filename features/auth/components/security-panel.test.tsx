@@ -3,21 +3,13 @@ import { beforeEach, describe, expect, test, vi } from "vitest"
 
 import { SecurityPanel } from "@/features/auth/components/security-panel"
 
-const { replace, refresh, startAuthentication, startRegistration, router } = vi.hoisted(() => {
-  const replace = vi.fn()
-  const refresh = vi.fn()
+const { startAuthentication, startRegistration, locationReplace } = vi.hoisted(() => {
   return {
-    replace,
-    refresh,
     startAuthentication: vi.fn(),
     startRegistration: vi.fn(),
-    router: { replace, refresh },
+    locationReplace: vi.fn(),
   }
 })
-
-vi.mock("next/navigation", () => ({
-  useRouter: () => router,
-}))
 
 vi.mock("@simplewebauthn/browser", () => ({
   startAuthentication: (...args: unknown[]) => startAuthentication(...args),
@@ -46,11 +38,14 @@ function jsonResponse(body: unknown, status = 200) {
 }
 
 beforeEach(() => {
-  replace.mockReset()
-  refresh.mockReset()
   startAuthentication.mockReset()
   startRegistration.mockReset()
+  locationReplace.mockReset()
   vi.unstubAllGlobals()
+  Object.defineProperty(window, "location", {
+    configurable: true,
+    value: { replace: locationReplace },
+  })
 })
 
 describe("SecurityPanel", () => {
@@ -105,7 +100,7 @@ describe("SecurityPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }))
 
     await waitFor(() => {
-      expect(replace).toHaveBeenCalledWith("/login")
+      expect(locationReplace).toHaveBeenCalledWith("/login")
     })
   })
 

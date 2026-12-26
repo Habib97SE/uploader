@@ -68,16 +68,24 @@ async function saveChallenge(kind: string, challenge: string) {
   const id = randomId(16)
   const expiresAt = Date.now() + 1000 * 60 * 5
 
+  const cookieStore = await cookies()
+  const previousId = cookieStore.get(config.challengeCookie)?.value
+
   await db.execute({
     sql: "DELETE FROM challenges WHERE expires_at < ?",
     args: [Date.now()],
   })
+  if (previousId) {
+    await db.execute({
+      sql: "DELETE FROM challenges WHERE id = ?",
+      args: [previousId],
+    })
+  }
   await db.execute({
     sql: "INSERT INTO challenges (id, kind, challenge, expires_at) VALUES (?, ?, ?, ?)",
     args: [id, kind, challenge, expiresAt],
   })
 
-  const cookieStore = await cookies()
   cookieStore.set(config.challengeCookie, id, cookieOptions(300))
 }
 

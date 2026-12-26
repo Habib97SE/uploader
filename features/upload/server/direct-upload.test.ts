@@ -214,7 +214,7 @@ describe("handleUploadAuthorize", () => {
       })
     )
 
-    expect(response.status).toBe(500)
+    expect(response.status).toBe(400)
     await expect(response.json()).resolves.toEqual({
       error: "Invalid upload request",
     })
@@ -454,7 +454,9 @@ describe("handleUploadComplete", () => {
     )
 
     expect(response.status).toBe(500)
-    await expect(response.json()).resolves.toEqual({ error: "finish failed" })
+    await expect(response.json()).resolves.toEqual({
+      error: "Could not finish upload",
+    })
     expect(cancelDirectLargeFile).toHaveBeenCalledWith("large-1")
   })
 

@@ -55,7 +55,6 @@ describe("DayBrowser", () => {
     const { DayBrowser } = await import("@/features/files/components/day-browser")
     render(await DayBrowser({ monthDay: "07-04" }))
 
-    expect(screen.getByText("Could not load files")).toBeInTheDocument()
-    expect(screen.getByText("bucket unavailable")).toBeInTheDocument()
+    expect(screen.getAllByText("Could not load files").length).toBeGreaterThan(0)
   })
 })

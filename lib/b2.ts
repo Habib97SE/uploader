@@ -1,3 +1,5 @@
+import "server-only"
+
 import { io } from "next/cache"
 
 import { requireSession } from "@/features/auth/server/dal"
@@ -26,6 +28,34 @@ function requireEnv(name: string) {
     throw new Error(`Missing environment variable: ${name}`)
   }
   return value
+}
+
+const BACKBLAZE_AUTHORIZE_URL =
+  "https://api.backblazeb2.com/b2api/v3/b2_authorize_account"
+
+export function getAuthorizeUrl() {
+  const configured = process.env.BLACKBLAZE_AUTHORIZE_URL?.trim()
+  if (!configured) return BACKBLAZE_AUTHORIZE_URL
+
+  let url: URL
+  try {
+    url = new URL(configured)
+  } catch {
+    throw new Error("BLACKBLAZE_AUTHORIZE_URL is invalid")
+  }
+
+  if (url.toString() === BACKBLAZE_AUTHORIZE_URL) {
+    return BACKBLAZE_AUTHORIZE_URL
+  }
+
+  const localHost = url.hostname === "localhost" || url.hostname === "127.0.0.1"
+  if (process.env.NODE_ENV !== "production" && localHost) {
+    return url.toString()
+  }
+
+  throw new Error(
+    "BLACKBLAZE_AUTHORIZE_URL must be the Backblaze authorize endpoint"
+  )
 }
 
 export function encodeB2FileName(fileName: string) {
@@ -64,9 +94,7 @@ async function authorizeAccount(): Promise<B2Auth> {
   const applicationKey = requireEnv("BLACKBLAZE_BUCKET_APPLICATION_KEY")
   const credentials = Buffer.from(`${keyId}:${applicationKey}`).toString("base64")
 
-  const authorizeUrl =
-    process.env.BLACKBLAZE_AUTHORIZE_URL?.trim() ||
-    "https://api.backblazeb2.com/b2api/v3/b2_authorize_account"
+  const authorizeUrl = getAuthorizeUrl()
 
   const response = await fetch(
     authorizeUrl,

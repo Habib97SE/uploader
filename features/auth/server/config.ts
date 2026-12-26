@@ -8,6 +8,18 @@ function requiredEnv(name: string) {
   return value
 }
 
+const MIN_SETUP_SECRET_LENGTH = 16
+
+function requiredSetupSecret() {
+  const value = requiredEnv("AUTH_SETUP_SECRET")
+  if (value.length < MIN_SETUP_SECRET_LENGTH) {
+    throw new Error(
+      `AUTH_SETUP_SECRET must be at least ${MIN_SETUP_SECRET_LENGTH} characters`
+    )
+  }
+  return value
+}
+
 export function getAuthConfig() {
   const isProduction = process.env.NODE_ENV === "production"
   const rpID = process.env.WEBAUTHN_RP_ID?.trim() || (isProduction ? "" : "localhost")
@@ -36,7 +48,7 @@ export function getAuthConfig() {
     rpID,
     rpName: process.env.WEBAUTHN_RP_NAME?.trim() || "Gallery backup",
     origins: origin.split(",").map((value) => value.trim()).filter(Boolean),
-    setupSecret: requiredEnv("AUTH_SETUP_SECRET"),
+    setupSecret: requiredSetupSecret(),
     sessionSecret: requiredEnv("AUTH_SESSION_SECRET"),
     databaseUrl,
     databaseToken: process.env.TURSO_AUTH_TOKEN?.trim() || undefined,

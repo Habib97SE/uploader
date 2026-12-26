@@ -1,6 +1,7 @@
 import { defineConfig, devices } from "@playwright/test"
 
 import { ERROR_PORT, ERROR_URL } from "./e2e/helpers"
+import { e2eWebServerEnv } from "./e2e/web-server-env"
 
 export default defineConfig({
   testDir: "./e2e",
@@ -30,8 +31,7 @@ export default defineConfig({
     url: ERROR_URL,
     timeout: 120_000,
     reuseExistingServer: false,
-    env: {
-      ...process.env,
+    env: e2eWebServerEnv({
       E2E_AUTH_BYPASS: "1",
       AUTH_SETUP_SECRET: "e2e-setup-secret",
       AUTH_SESSION_SECRET: "e2e-session-secret",
@@ -46,6 +46,6 @@ export default defineConfig({
       BLACKBLAZE_BUCKET_ID: "e2e-bucket-id",
       BLACKBLAZE_BUCKET_NAME: "e2e-gallery",
       BLACKBLAZE_AUTHORIZE_URL: "",
-    },
+    }),
   },
 })

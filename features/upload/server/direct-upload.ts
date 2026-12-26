@@ -1,4 +1,5 @@
 import { requireApiSession } from "@/features/auth/server/dal"
+import { AuthError } from "@/features/auth/server/errors"
 import { assertSameOrigin, jsonError } from "@/features/auth/server/http"
 import {
   buildObjectKey,
@@ -40,6 +41,17 @@ async function readJson(request: Request) {
   } catch {
     throw new Error("Invalid upload request")
   }
+}
+
+function uploadFailure(error: unknown, fallback: string) {
+  if (error instanceof AuthError && error.message === "Invalid origin") {
+    return jsonError("Invalid origin", 403)
+  }
+  if (error instanceof Error && error.message === "Invalid upload request") {
+    return jsonError("Invalid upload request", 400)
+  }
+  console.error(fallback, error)
+  return jsonError(fallback, 500)
 }
 
 export async function handleUploadAuthorize(request: Request) {
@@ -98,10 +110,7 @@ export async function handleUploadAuthorize(request: Request) {
       partSize: LARGE_UPLOAD_PART_BYTES,
     })
   } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "Could not start upload"
-    const status = message === "Invalid origin" ? 403 : 500
-    return jsonError(message, status)
+    return uploadFailure(error, "Could not start upload")
   }
 }
 
@@ -120,10 +129,7 @@ export async function handleUploadPart(request: Request) {
     const target = await getDirectUploadPartTarget(fileId)
     return Response.json(target)
   } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "Could not prepare that upload part"
-    const status = message === "Invalid origin" ? 403 : 500
-    return jsonError(message, status)
+    return uploadFailure(error, "Could not prepare that upload part")
   }
 }
 
@@ -215,9 +221,6 @@ export async function handleUploadComplete(request: Request) {
     if (largeFileId) {
       await cancelDirectLargeFile(largeFileId).catch(() => undefined)
     }
-    const message =
-      error instanceof Error ? error.message : "Could not finish upload"
-    const status = message === "Invalid origin" ? 403 : 500
-    return jsonError(message, status)
+    return uploadFailure(error, "Could not finish upload")
   }
 }

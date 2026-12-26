@@ -73,7 +73,7 @@ Server B2 helpers live in `features/upload/server/b2-direct.ts` and `lib/b2.ts`.
 
 ### Files feature (`features/files`)
 
-`listB2Files` pages `b2_list_file_names` (1000 per page), maps `fileInfo["taken-at"]`, and sorts newest capture first. Display helpers group by local date. Previews never expose B2 credentials; the route downloads with the account token and streams the body with `Cache-Control: private, max-age=60`.
+`listB2Files` pages `b2_list_file_names` (1000 per page), maps `fileInfo["taken-at"]`, and sorts newest capture first. Display helpers group by local date. Previews never expose B2 credentials; the route downloads with the account token and streams the body with `Cache-Control: private, no-store`.
 
 ### Shared libraries (`lib/`)
 

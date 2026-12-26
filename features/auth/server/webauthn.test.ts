@@ -476,4 +476,28 @@ describe("recovery codes", () => {
     )
     expect(results.filter(({ status }) => status === "fulfilled")).toHaveLength(1)
   })
+
+  test("drops the previous live challenge when a new one is saved", async () => {
+    await insertPasskey()
+    const { createAuthenticationOptions } = await import(
+      "@/features/auth/server/webauthn"
+    )
+    const { getAuthDb } = await import("@/features/auth/server/db")
+
+    await createAuthenticationOptions()
+    const firstId = cookieJar.get("gallery_challenge")
+    await createAuthenticationOptions()
+    const secondId = cookieJar.get("gallery_challenge")
+
+    expect(firstId).toBeTruthy()
+    expect(secondId).toBeTruthy()
+    expect(secondId).not.toBe(firstId)
+
+    const db = await getAuthDb()
+    const rows = await db.execute({
+      sql: "SELECT id FROM challenges WHERE id IN (?, ?)",
+      args: [firstId!, secondId!],
+    })
+    expect(rows.rows.map((row) => row.id)).toEqual([secondId])
+  })
 })

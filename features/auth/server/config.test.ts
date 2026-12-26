@@ -116,6 +116,13 @@ describe("getAuthConfig", () => {
       "Missing environment variable: AUTH_SESSION_SECRET"
     )
   })
+
+  test("rejects a short setup secret", () => {
+    applyTestAuthEnv({ AUTH_SETUP_SECRET: "too-short" })
+    expect(() => getAuthConfig()).toThrow(
+      "AUTH_SETUP_SECRET must be at least 16 characters"
+    )
+  })
 })
 
 describe("cookieOptions", () => {

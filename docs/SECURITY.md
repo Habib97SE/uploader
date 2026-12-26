@@ -68,7 +68,7 @@ Unauthenticated access:
 | Path | `/` | `/` |
 | Name prefix | none | `__Host-` |
 
-`SameSite=Strict` plus origin checks reduce CSRF. Mutating auth and upload handlers call `assertSameOrigin` when `Origin` is present.
+`SameSite=Strict` plus origin checks reduce CSRF. Mutating auth and upload handlers call `assertSameOrigin` and require a configured `Origin`.
 
 ## Transport and browser policy
 
@@ -98,7 +98,7 @@ Metadata sets `robots: noindex, nofollow`.
 - Direct upload tokens are returned only after session + origin checks. They authorize upload to B2, not download of the bucket.
 - Legacy body upload is disabled (410).
 
-Previews are `Cache-Control: private` so shared caches should not store them.
+Previews are `Cache-Control: private, no-store` so browsers and shared caches should not store them.
 
 ## Data protection
 
@@ -115,7 +115,7 @@ Auth attempt rows store client IP addresses for rate limiting (15-minute retenti
 
 ## Rate limiting and abuse
 
-8 failed auth attempts per IP per 15 minutes on setup, login, and recovery consume. IP is taken from the first `X-Forwarded-For` hop or `X-Real-IP`. The reverse proxy must overwrite these headers; clients must not be able to spoof them.
+8 failed auth attempts per IP per 15 minutes on setup, login, register, and recovery consume. IP is taken from the first `X-Forwarded-For` hop or `X-Real-IP`. The reverse proxy must overwrite these headers; clients must not be able to spoof them.
 
 Requests rejected for their origin do not count as failed attempts.
 
@@ -147,7 +147,7 @@ CI runs `npm audit --audit-level=high` on every pull request and `main` push. A 
 ## Secure deployment checklist
 
 1. HTTPS only; production `NODE_ENV`.
-2. Strong unique `AUTH_SETUP_SECRET` and `AUTH_SESSION_SECRET`.
+2. Strong unique `AUTH_SETUP_SECRET` and `AUTH_SESSION_SECRET`. `AUTH_SETUP_SECRET` must be at least 16 characters.
 3. Bucket-restricted B2 key, private bucket.
 4. Hosted Turso with token; no `file:` DB on Vercel.
 5. WebAuthn RP ID and origin match the public URL.
