@@ -16,7 +16,7 @@ The app is a **single-owner** gallery. There are no API keys for the owner UI.
 
 Cookies are `HttpOnly`, `SameSite=Strict`, `Path=/`. Production cookies are `Secure`.
 
-`proxy.ts` rejects requests that lack a session cookie, except `/login`, `/api/auth/*`, `/s/<token>`, and `/api/shares/<token>/media`. Handlers that mutate auth, upload, collection, or share state also call `assertSameOrigin`: `Origin` must be present and one of the configured `WEBAUTHN_ORIGIN` values.
+`proxy.ts` rejects requests that lack a session cookie, except `/login`, `/api/auth/*`, `/s/<token>`, `/api/shares/<token>/media`, and `/api/shares/<token>/unlock`. Handlers that mutate auth, upload, collection, or share state also call `assertSameOrigin`: `Origin` must be present and one of the configured `WEBAUTHN_ORIGIN` values.
 
 Protected **non-auth** APIs also call `requireApiSession()`, which validates the session row, idle timeout (2 days), and absolute timeout (7 days).
 
@@ -212,7 +212,7 @@ Limits:
 - Simple upload: size **strictly less than** 100 MiB
 - Large upload part size: 10 MiB
 
-Object key format: `YYYY-MM-DD/<epoch-ms>-<sanitizedFileName>` (UTC date at authorize time). Complete/preview reject keys that are empty, longer than 1024, start with `/`, or contain `..` or `\`. Complete also requires the dated key pattern.
+Object key format: `YYYY-MM-DD/<epoch-ms>-<sanitizedFileName>` (UTC date at authorize time). Complete/preview/download reject keys that are empty, longer than 1024, start with `/`, or contain `..` or `\`. Complete also requires the dated key pattern.
 
 ### `POST /api/upload`
 
@@ -350,7 +350,24 @@ At least two part hashes are required. If finish fails but B2 already shows the 
 Session required. `fileName` must pass `isSafeObjectKey`.
 
 **200:** raw file body  
-Headers: upstream `Content-Type` with `Content-Disposition: inline` for allowlisted photo/video types, otherwise `application/octet-stream` with `Content-Disposition: attachment`; `Cache-Control: private, no-store`
+**206:** partial body when the request sends a single `Range: bytes=` value  
+Headers: upstream `Content-Type` with `Content-Disposition: inline` for allowlisted photo/video types, otherwise `application/octet-stream` with `Content-Disposition: attachment`; `Cache-Control: private, no-store`; `Accept-Ranges: bytes`; `Content-Range` with the full object size on `206` responses. An open range such as `bytes=0-` is answered as `206` even when the bucket returns the whole object. `HEAD` reports the full object length.
+
+`HEAD` is supported and returns the same headers with the full object length.
+
+**400:** missing or unsafe name (`Missing file name`)  
+**401:** not signed in  
+**404:** B2 not found (`Could not open that file`)  
+**416:** requested range cannot be satisfied  
+**502:** other B2 download failure  
+**500:** unexpected error message
+
+### `GET /api/files/download?fileName=<objectKey>`
+
+Session required. `fileName` must pass `isSafeObjectKey`.
+
+**200:** raw file body  
+Headers: upstream `Content-Type` (or `application/octet-stream` when missing); `Content-Disposition: attachment` with the display file name; `Cache-Control: private, no-store`
 
 **400:** missing or unsafe name (`Missing file name`)  
 **401:** not signed in  
@@ -358,44 +375,71 @@ Headers: upstream `Content-Type` with `Content-Disposition: inline` for allowlis
 **502:** other B2 download failure  
 **500:** unexpected error message
 
-Gallery pages list files on the server via `listB2Files()`; there is no public JSON list endpoint. Files, day, and collection pages accept optional query params `q` (name), `type` (`photo` or `video`), and `year` (four-digit capture year). Filtering happens in the page, not through a list API.
+### `POST /api/files/delete`
+
+Session and same-origin required. Body: `{ "fileNames": ["YYYY-MM-DD/timestamp-name.jpg"] }`. Each name must pass `isSafeObjectKey`. At most 100 names. Unknown keys that are already gone from the listing are skipped.
+
+The handler lists the bucket, deletes each matching object with `storage.deleteFile(fileName, fileId)`, then removes matching `collection_items` rows and revokes active `file_shares` for those keys.
+
+**200:** `{ "deleted": 1 }`  
+**400:** invalid JSON, empty list, unsafe name, or more than 100 files  
+**401:** not signed in  
+**403:** invalid origin  
+**502:** B2 delete failure (`Could not delete those files`)
+
+Gallery pages list files on the server via `storage.listFiles()`; there is no public JSON list endpoint. Files, day, and collection pages accept optional query params `q` (name), `type` (`photo` or `video`), and `year` (four-digit capture year). Filtering happens in the page, not through a list API.
 
 ---
 
 ## Shares APIs
 
-Creating, listing, and revoking shares require a session. Mutations also call `assertSameOrigin`. Public media uses the token in the path and does not require a session.
+Creating, listing, and revoking shares require a session. Mutations also call `assertSameOrigin`. Public media and PIN unlock use the token in the path and do not require a session.
 
 ### `GET /api/shares?fileName=<objectKey>`
 
 Session required. `fileName` must pass `isSafeObjectKey`.
 
-**200:** `{ "shares": [{ "id", "fileName", "createdAt", "expiresAt" }] }` for active links on that file. Tokens are not returned.  
+**200:** `{ "shares": [{ "id", "fileName", "createdAt", "expiresAt", "pinRequired", "lastOpenedAt", "openCount", "accesses" }] }` for active links on that file. Tokens and PINs are not returned. Each access is `{ "openedAt", "ip", "device" }`.  
 **400:** missing or unsafe name (`Missing file name`)  
 **401:** not signed in
 
 ### `POST /api/shares`
 
-Body: `{ "fileName": "<objectKey>", "preset": "1d" | "7d" | "30d" | "1y" | "never" | "custom", "expiresAt"?: <unix ms> }`  
-`expiresAt` is required when `preset` is `custom` and must be in the future, within 10 years.
+Body: `{ "fileName": "<objectKey>", "preset": "1d" | "7d" | "30d" | "1y" | "never" | "custom", "expiresAt"?: <unix ms>, "pin"?: "<4-8 digits>" }`  
+`expiresAt` is required when `preset` is `custom` and must be in the future, within 10 years. Omit `pin` or send an empty value to leave the link unlocked.
 
-**201:** `{ "share": { "id", "fileName", "createdAt", "expiresAt", "path" } }`  
+**201:** `{ "share": { "id", "fileName", "createdAt", "expiresAt", "pinRequired", "lastOpenedAt", "openCount", "accesses", "path" } }`  
 `path` is `/s/<token>` and is shown once.
 
-**400** invalid expiry or file name · **401** not signed in · **403** invalid origin · **404** file not in the gallery
+**400** invalid expiry, file name, or PIN · **401** not signed in · **403** invalid origin · **404** file not in the gallery
 
 ### `DELETE /api/shares/[id]`
 
 Turns the link off. **200:** `{ "ok": true }` · **401** not signed in · **403** invalid origin · **404** unknown id
 
+### `POST /api/shares/[token]/unlock`
+
+Public. Same-origin required. Body: `{ "pin": "<digits>" }`.
+
+**200:** `{ "ok": true }` and sets an HTTP-only unlock cookie for that share.  
+**400:** missing or wrong PIN, or the link does not need a PIN  
+**403:** invalid origin  
+**404:** unknown, expired, or revoked token  
+**429:** too many failed PIN attempts
+
 ### `GET /api/shares/[token]/media`
 
-Public. Streams the shared object with the same inline/download rules as preview.
+Public. Streams the shared object with the same inline/download and byte-range rules as preview. A PIN-protected share also requires the unlock cookie.
 
 **200:** raw file body  
-Headers: same inline/download and `Cache-Control: private, no-store` rules as preview.
+**206:** partial body when the request sends a single `Range: bytes=` value  
+Headers: same inline/download, `Cache-Control: private, no-store`, and range headers as preview, including `206` for open ranges and `HEAD` length.
 
+`HEAD` is supported.
+
+**401:** PIN required  
 **404:** unknown, expired, or revoked token (`This share link is no longer available`), or missing B2 object  
+**416:** requested range cannot be satisfied  
 **502:** other B2 download failure  
 **500:** unexpected error
 
@@ -454,7 +498,7 @@ Body: `{ "fileName": "<objectKey>" }`
 | `/files` | Session | Gallery and collection folders; optional `q`, `type`, `year` |
 | `/files/day/[day]` | Session | `day` must be `MM-DD`; same filters |
 | `/files/collections/[id]` | Session | One virtual collection; same filters |
-| `/s/[token]` | Public token | View one shared file |
+| `/s/[token]` | Public token | View one shared file; PIN form when the link requires one |
 | `/security` | Session | Devices and recovery |
 
 Unauthenticated HTML requests redirect to `/login`, except `/s/[token]`.

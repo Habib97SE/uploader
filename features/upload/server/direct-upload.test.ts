@@ -8,33 +8,34 @@ import {
 } from "@/test/auth-env"
 
 const requireApiSession = vi.fn()
-const createDirectUploadTarget = vi.fn()
-const startDirectLargeFile = vi.fn()
-const getDirectUploadPartTarget = vi.fn()
-const finishDirectLargeFile = vi.fn()
-const cancelDirectLargeFile = vi.fn()
-const getDirectFileInfo = vi.fn()
+const createSimpleUploadTarget = vi.fn()
+const startLargeUpload = vi.fn()
+const getLargeUploadPartTarget = vi.fn()
+const finishLargeUpload = vi.fn()
+const cancelLargeUpload = vi.fn()
+const getUploadedFileInfo = vi.fn()
 
 vi.mock("@/features/auth/server/dal", () => ({
   requireApiSession: (...args: unknown[]) => requireApiSession(...args),
 }))
 
-vi.mock("@/features/upload/server/b2-direct", async (importOriginal) => {
-  const actual = await importOriginal<
-    typeof import("@/features/upload/server/b2-direct")
-  >()
+vi.mock("@/lib/storage", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/storage")>()
   return {
     ...actual,
-    createDirectUploadTarget: (...args: unknown[]) =>
-      createDirectUploadTarget(...args),
-    startDirectLargeFile: (...args: unknown[]) => startDirectLargeFile(...args),
-    getDirectUploadPartTarget: (...args: unknown[]) =>
-      getDirectUploadPartTarget(...args),
-    finishDirectLargeFile: (...args: unknown[]) =>
-      finishDirectLargeFile(...args),
-    cancelDirectLargeFile: (...args: unknown[]) =>
-      cancelDirectLargeFile(...args),
-    getDirectFileInfo: (...args: unknown[]) => getDirectFileInfo(...args),
+    storage: {
+      ...actual.storage,
+      createSimpleUploadTarget: (...args: unknown[]) =>
+        createSimpleUploadTarget(...args),
+      startLargeUpload: (...args: unknown[]) => startLargeUpload(...args),
+      getLargeUploadPartTarget: (...args: unknown[]) =>
+        getLargeUploadPartTarget(...args),
+      finishLargeUpload: (...args: unknown[]) => finishLargeUpload(...args),
+      cancelLargeUpload: (...args: unknown[]) => cancelLargeUpload(...args),
+      getUploadedFileInfo: (...args: unknown[]) => getUploadedFileInfo(...args),
+      encodeUploadFileName: (objectKey: string) =>
+        actual.storage.encodeUploadFileName(objectKey),
+    },
   }
 })
 
@@ -44,7 +45,7 @@ const {
   handleUploadPart,
 } = await import("@/features/upload/server/direct-upload")
 const { MAX_UPLOAD_BYTES, SIMPLE_UPLOAD_MAX_BYTES } = await import(
-  "@/features/upload/server/b2-direct"
+  "@/features/upload/server/limits"
 )
 
 const originalEnv = snapshotEnv()
@@ -68,15 +69,15 @@ function jsonRequest(
 beforeEach(() => {
   applyTestAuthEnv()
   requireApiSession.mockReset()
-  createDirectUploadTarget.mockReset()
-  startDirectLargeFile.mockReset()
-  getDirectUploadPartTarget.mockReset()
-  finishDirectLargeFile.mockReset()
-  cancelDirectLargeFile.mockReset()
-  getDirectFileInfo.mockReset()
+  createSimpleUploadTarget.mockReset()
+  startLargeUpload.mockReset()
+  getLargeUploadPartTarget.mockReset()
+  finishLargeUpload.mockReset()
+  cancelLargeUpload.mockReset()
+  getUploadedFileInfo.mockReset()
   requireApiSession.mockResolvedValue(null)
-  cancelDirectLargeFile.mockResolvedValue(undefined)
-  createDirectUploadTarget.mockResolvedValue({
+  cancelLargeUpload.mockResolvedValue(undefined)
+  createSimpleUploadTarget.mockResolvedValue({
     uploadUrl: "https://b2.example/upload",
     authorizationToken: "upload-token",
   })
@@ -97,7 +98,7 @@ describe("handleUploadAuthorize", () => {
     )
 
     expect(response.status).toBe(401)
-    expect(createDirectUploadTarget).not.toHaveBeenCalled()
+    expect(createSimpleUploadTarget).not.toHaveBeenCalled()
   })
 
   test("authorizes a small photo and returns a simple upload target", async () => {
@@ -121,7 +122,7 @@ describe("handleUploadAuthorize", () => {
   })
 
   test("starts a large upload when the file is at least 100 MB", async () => {
-    startDirectLargeFile.mockResolvedValue({
+    startLargeUpload.mockResolvedValue({
       fileId: "large-1",
       fileName: "2024-06-15/1-clip.mp4",
     })
@@ -141,7 +142,7 @@ describe("handleUploadAuthorize", () => {
       objectKey: "2024-06-15/1-clip.mp4",
       contentType: "video/mp4",
     })
-    expect(createDirectUploadTarget).not.toHaveBeenCalled()
+    expect(createSimpleUploadTarget).not.toHaveBeenCalled()
   })
 
   test("allows photos identified only by extension", async () => {
@@ -238,7 +239,7 @@ describe("handleUploadPart", () => {
   })
 
   test("returns a part upload target", async () => {
-    getDirectUploadPartTarget.mockResolvedValue({
+    getLargeUploadPartTarget.mockResolvedValue({
       uploadUrl: "https://b2.example/part",
       authorizationToken: "part-token",
     })
@@ -271,7 +272,7 @@ describe("handleUploadComplete", () => {
     )
 
     await expect(response.json()).resolves.toEqual({ ok: true })
-    expect(cancelDirectLargeFile).toHaveBeenCalledWith("large-1")
+    expect(cancelLargeUpload).toHaveBeenCalledWith("large-1")
   })
 
   test("rejects unsafe or malformed object keys", async () => {
@@ -299,7 +300,7 @@ describe("handleUploadComplete", () => {
   })
 
   test("verifies a simple upload against B2 file info", async () => {
-    getDirectFileInfo.mockResolvedValue({
+    getUploadedFileInfo.mockResolvedValue({
       action: "upload",
       fileId: "file-1",
       fileName: objectKey,
@@ -331,7 +332,7 @@ describe("handleUploadComplete", () => {
       error: "Missing uploaded file id",
     })
 
-    getDirectFileInfo.mockResolvedValue({
+    getUploadedFileInfo.mockResolvedValue({
       action: "upload",
       fileId: "file-1",
       fileName: "2024-06-15/1718452800000-other.jpg",
@@ -344,7 +345,7 @@ describe("handleUploadComplete", () => {
       error: "Uploaded file could not be verified",
     })
 
-    getDirectFileInfo.mockResolvedValue({
+    getUploadedFileInfo.mockResolvedValue({
       action: "upload",
       fileId: "file-1",
       fileName: objectKey,
@@ -359,7 +360,7 @@ describe("handleUploadComplete", () => {
   })
 
   test("finishes a large upload when every part checksum is valid", async () => {
-    finishDirectLargeFile.mockResolvedValue({
+    finishLargeUpload.mockResolvedValue({
       fileId: "large-1",
       fileName: objectKey,
       contentType: "video/mp4",
@@ -415,8 +416,8 @@ describe("handleUploadComplete", () => {
   })
 
   test("accepts a large upload that already finished under the authorized name", async () => {
-    finishDirectLargeFile.mockRejectedValue(new Error("already finished"))
-    getDirectFileInfo.mockResolvedValue({
+    finishLargeUpload.mockRejectedValue(new Error("already finished"))
+    getUploadedFileInfo.mockResolvedValue({
       action: "upload",
       fileId: "large-1",
       fileName: objectKey,
@@ -436,12 +437,12 @@ describe("handleUploadComplete", () => {
     )
 
     expect(response.status).toBe(200)
-    expect(cancelDirectLargeFile).not.toHaveBeenCalled()
+    expect(cancelLargeUpload).not.toHaveBeenCalled()
   })
 
   test("cancels a large upload when finishing fails and the file cannot be recovered", async () => {
-    finishDirectLargeFile.mockRejectedValue(new Error("finish failed"))
-    getDirectFileInfo.mockResolvedValue(null)
+    finishLargeUpload.mockRejectedValue(new Error("finish failed"))
+    getUploadedFileInfo.mockResolvedValue(null)
 
     const response = await handleUploadComplete(
       jsonRequest({
@@ -457,11 +458,11 @@ describe("handleUploadComplete", () => {
     await expect(response.json()).resolves.toEqual({
       error: "Could not finish upload",
     })
-    expect(cancelDirectLargeFile).toHaveBeenCalledWith("large-1")
+    expect(cancelLargeUpload).toHaveBeenCalledWith("large-1")
   })
 
   test("rejects a finished large file whose name does not match", async () => {
-    finishDirectLargeFile.mockResolvedValue({
+    finishLargeUpload.mockResolvedValue({
       fileId: "large-1",
       fileName: "2024-06-15/1718452800000-other.mp4",
       contentType: "video/mp4",

@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { EllipsisVertical } from "lucide-react"
+import { cn } from "cn"
 
 import {
   DropdownMenu,
@@ -13,15 +14,25 @@ import {
 import { AddToCollectionDialog } from "@/features/collections/components/add-to-collection-dialog"
 import { collectionsFetch } from "@/features/collections/lib/client"
 import { displayFileName } from "@/features/files/lib/display"
+import { downloadUrl } from "@/features/files/lib/download"
+import { overlayControlClassName } from "@/features/files/components/files-selection"
 import { ShareLinkDialog } from "@/features/shares"
 
 type FileActionsProps = {
   fileName: string
   collectionId?: string
+  compact?: boolean
+  overlay?: boolean
 }
 
-export function FileActions({ fileName, collectionId }: FileActionsProps) {
+export function FileActions({
+  fileName,
+  collectionId,
+  compact = false,
+  overlay = false,
+}: FileActionsProps) {
   const router = useRouter()
+  const [menuOpen, setMenuOpen] = useState(false)
   const [addOpen, setAddOpen] = useState(false)
   const [shareOpen, setShareOpen] = useState(false)
   const [dialogKey, setDialogKey] = useState(0)
@@ -48,15 +59,39 @@ export function FileActions({ fileName, collectionId }: FileActionsProps) {
   }
 
   return (
-    <div className="flex shrink-0 flex-col items-end">
-      <DropdownMenu>
+    <div
+      className={cn(
+        "flex shrink-0 flex-col items-end",
+        overlay && overlayControlClassName,
+        overlay && menuOpen && "pointer-events-auto opacity-100"
+      )}
+    >
+      <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
         <DropdownMenuTrigger
           aria-label={`Actions for ${label}`}
-          className="inline-flex size-11 cursor-pointer items-center justify-center rounded-lg text-muted-foreground touch-manipulation hover:bg-muted hover:text-foreground"
+          className={
+            overlay
+              ? "inline-flex size-9 cursor-pointer items-center justify-center text-white touch-manipulation [filter:drop-shadow(0_0_1px_rgb(0_0_0_/_0.95))_drop-shadow(0_1px_3px_rgb(0_0_0_/_0.9))] hover:text-white"
+              : compact
+                ? "inline-flex size-9 cursor-pointer items-center justify-center rounded-lg text-muted-foreground touch-manipulation hover:bg-muted hover:text-foreground"
+                : "inline-flex size-11 cursor-pointer items-center justify-center rounded-lg text-muted-foreground touch-manipulation hover:bg-muted hover:text-foreground"
+          }
         >
-          <EllipsisVertical className="size-5" />
+          <EllipsisVertical className={compact || overlay ? "size-4" : "size-5"} />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-auto min-w-44">
+          <DropdownMenuItem
+            className="min-h-11 cursor-pointer px-2"
+            nativeButton={false}
+            render={
+              <a
+                href={downloadUrl(fileName)}
+                download={displayFileName(fileName)}
+              />
+            }
+          >
+            Download original
+          </DropdownMenuItem>
           <DropdownMenuItem
             className="min-h-11 cursor-pointer px-2"
             onClick={() => {

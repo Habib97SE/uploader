@@ -1,12 +1,16 @@
 export {
   createShare,
   listSharesForFile,
-  resolvePublicShare,
   revokeShare,
 } from "@/features/shares/server/shares"
+export {
+  loadPublicShareViewFromRequest,
+  resolvePublicShare,
+} from "@/features/shares/server/public"
 export {
   handleCreateShare,
   handleListShares,
   handleRevokeShare,
   handleShareMedia,
+  handleUnlockShare,
 } from "@/features/shares/server/http"

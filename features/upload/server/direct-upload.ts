@@ -2,31 +2,22 @@ import { requireApiSession } from "@/features/auth/server/dal"
 import { AuthError } from "@/features/auth/server/errors"
 import { assertSameOrigin, jsonError } from "@/features/auth/server/http"
 import {
-  buildObjectKey,
-  isSafeObjectKey,
-} from "@/lib/b2"
-import { isMedia } from "@/lib/media"
-import {
-  cancelDirectLargeFile,
-  createDirectUploadTarget,
-  encodeDirectFileName,
-  finishDirectLargeFile,
-  getDirectFileInfo,
-  getDirectUploadPartTarget,
   LARGE_UPLOAD_PART_BYTES,
   MAX_UPLOAD_BYTES,
   SIMPLE_UPLOAD_MAX_BYTES,
-  startDirectLargeFile,
-} from "@/features/upload/server/b2-direct"
+} from "@/features/upload/server/limits"
 import { resolveClientTakenAt } from "@/features/upload/server/taken-at"
+import { isMedia } from "@/lib/media"
+import { buildObjectKey, isSafeObjectKey, storage } from "@/lib/storage"
 
 const OBJECT_KEY = /^\d{4}-\d{2}-\d{2}\/\d+-.+/
 const SHA1 = /^[a-f0-9]{40}$/i
+const UNKNOWN_CONTENT_TYPE = "b2/x-auto"
 
 function normalizeContentType(value: unknown) {
   const contentType = typeof value === "string" ? value.trim() : ""
   if (!contentType || contentType === "application/octet-stream") {
-    return "b2/x-auto"
+    return UNKNOWN_CONTENT_TYPE
   }
   return contentType
 }
@@ -83,7 +74,7 @@ export async function handleUploadAuthorize(request: Request) {
     const takenAt = resolveClientTakenAt(body.takenAt, body.lastModified)
 
     if (size < SIMPLE_UPLOAD_MAX_BYTES) {
-      const target = await createDirectUploadTarget()
+      const target = await storage.createSimpleUploadTarget()
       return Response.json({
         mode: "simple",
         objectKey,
@@ -91,11 +82,11 @@ export async function handleUploadAuthorize(request: Request) {
         takenAt,
         uploadUrl: target.uploadUrl,
         authorizationToken: target.authorizationToken,
-        encodedFileName: encodeDirectFileName(objectKey),
+        encodedFileName: storage.encodeUploadFileName(objectKey),
       })
     }
 
-    const started = await startDirectLargeFile({
+    const started = await storage.startLargeUpload({
       objectKey,
       contentType,
       takenAt,
@@ -126,7 +117,7 @@ export async function handleUploadPart(request: Request) {
       return jsonError("Missing large file id", 400)
     }
 
-    const target = await getDirectUploadPartTarget(fileId)
+    const target = await storage.getLargeUploadPartTarget(fileId)
     return Response.json(target)
   } catch (error) {
     return uploadFailure(error, "Could not prepare that upload part")
@@ -148,7 +139,7 @@ export async function handleUploadComplete(request: Request) {
       if (!fileId) {
         return jsonError("Missing large file id", 400)
       }
-      await cancelDirectLargeFile(fileId)
+      await storage.cancelLargeUpload(fileId)
       return Response.json({ ok: true })
     }
 
@@ -173,19 +164,22 @@ export async function handleUploadComplete(request: Request) {
       }
 
       try {
-        const finished = await finishDirectLargeFile(largeFileId, partSha1Array)
+        const finished = await storage.finishLargeUpload(
+          largeFileId,
+          partSha1Array
+        )
         if (finished.fileName !== objectKey) {
           return jsonError("Uploaded file did not match the authorized name", 400)
         }
         return Response.json({ file: finished })
       } catch (error) {
-        const info = await getDirectFileInfo(largeFileId).catch(() => null)
+        const info = await storage.getUploadedFileInfo(largeFileId).catch(() => null)
         if (info?.action === "upload" && info.fileName === objectKey) {
           return Response.json({
             file: {
               fileId: info.fileId,
               fileName: info.fileName,
-              contentType: info.contentType || "b2/x-auto",
+              contentType: info.contentType || UNKNOWN_CONTENT_TYPE,
               contentLength: info.contentLength ?? size,
               uploadedAt: info.uploadTimestamp ?? Date.now(),
             },
@@ -200,7 +194,7 @@ export async function handleUploadComplete(request: Request) {
       return jsonError("Missing uploaded file id", 400)
     }
 
-    const info = await getDirectFileInfo(fileId)
+    const info = await storage.getUploadedFileInfo(fileId)
     if (!info || info.action !== "upload" || info.fileName !== objectKey) {
       return jsonError("Uploaded file could not be verified", 400)
     }
@@ -212,14 +206,14 @@ export async function handleUploadComplete(request: Request) {
       file: {
         fileId: info.fileId,
         fileName: info.fileName,
-        contentType: info.contentType || "b2/x-auto",
+        contentType: info.contentType || UNKNOWN_CONTENT_TYPE,
         contentLength: info.contentLength ?? size,
         uploadedAt: info.uploadTimestamp ?? Date.now(),
       },
     })
   } catch (error) {
     if (largeFileId) {
-      await cancelDirectLargeFile(largeFileId).catch(() => undefined)
+      await storage.cancelLargeUpload(largeFileId).catch(() => undefined)
     }
     return uploadFailure(error, "Could not finish upload")
   }

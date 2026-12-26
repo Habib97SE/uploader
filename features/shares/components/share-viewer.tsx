@@ -1,8 +1,9 @@
 import { io } from "next/cache"
 
 import { displayFileName, formatUploadedAt } from "@/features/files/lib/display"
+import { SharePinForm } from "@/features/shares/components/share-pin-form"
 import { shareMediaPath } from "@/features/shares/lib/tokens"
-import { resolvePublicShare } from "@/features/shares/server"
+import { loadPublicShareViewFromRequest } from "@/features/shares/server"
 import { isImageMedia, isVideoMedia } from "@/lib/media"
 
 type ShareViewerProps = {
@@ -11,14 +12,18 @@ type ShareViewerProps = {
 
 export async function ShareViewer({ token }: ShareViewerProps) {
   await io()
-  const share = await resolvePublicShare(token)
+  const share = await loadPublicShareViewFromRequest(token)
 
-  if (!share) {
+  if (share.status === "unavailable") {
     return (
       <div className="rounded-xl border border-dashed border-primary/20 bg-primary/5 px-4 py-10 text-center text-sm text-muted-foreground">
         This share link is no longer available.
       </div>
     )
+  }
+
+  if (share.status === "locked") {
+    return <SharePinForm token={token} />
   }
 
   const label = displayFileName(share.fileName)

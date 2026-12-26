@@ -5,10 +5,10 @@ import path from "node:path"
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest"
 
 import { applyTestAuthEnv } from "@/test/auth-env"
-import type { StoredFile } from "@/lib/b2"
+import type { StoredFile } from "@/lib/storage/types"
 
 const requireApiSession = vi.fn()
-const listB2Files = vi.fn()
+const listFiles = vi.fn()
 
 vi.mock("next/cache", () => ({
   io: async () => undefined,
@@ -19,7 +19,7 @@ vi.mock("@/features/auth/server/dal", () => ({
 }))
 
 vi.mock("@/features/files/server", () => ({
-  listB2Files: (...args: unknown[]) => listB2Files(...args),
+  listFiles: (...args: unknown[]) => listFiles(...args),
 }))
 
 const holiday: StoredFile = {
@@ -46,9 +46,9 @@ afterAll(async () => {
 
 beforeEach(async () => {
   requireApiSession.mockReset()
-  listB2Files.mockReset()
+  listFiles.mockReset()
   requireApiSession.mockResolvedValue(null)
-  listB2Files.mockResolvedValue([holiday])
+  listFiles.mockResolvedValue([holiday])
   const { getDb } = await import("@/lib/db")
   const db = await getDb()
   await db.batch(

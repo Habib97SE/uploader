@@ -15,9 +15,9 @@ import type {
   CollectionSummary,
 } from "@/features/collections/lib/types"
 import { CollectionError } from "@/features/collections/server/errors"
-import { listB2Files } from "@/features/files/server"
+import { listFiles } from "@/features/files/server"
 import type { StoredFile } from "@/features/files/lib/types"
-import { isSafeObjectKey } from "@/lib/b2"
+import { isSafeObjectKey } from "@/lib/storage"
 import { getDb } from "@/lib/db"
 
 type CollectionRow = {
@@ -54,7 +54,7 @@ function isUniqueConflict(error: unknown) {
 }
 
 async function loadCatalog() {
-  const files = await listB2Files()
+  const files = await listFiles()
   return {
     files,
     byName: new Map(files.map((file) => [file.fileName, file])),

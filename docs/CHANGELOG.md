@@ -21,9 +21,19 @@ Format: newest first. Dates are commit dates from the repository history.
 - The bucket name is not sent before the session is checked.
 - The CI build step no longer receives `VERCEL_TOKEN`.
 - Share-link tokens are stored only as SHA-256 hashes. Public share pages and media require a valid, unexpired, unrevoked token.
+- Share PINs are stored only as scrypt hashes. PIN unlock is rate-limited, and PIN-protected media requires an unlock cookie.
+
+### Changed
+
+- Gallery checkboxes and grid menus appear when hovering a photo or video, with no chip background. A white outline and drop shadow keep them visible on light and dark media. Selected checkboxes stay visible. Touch devices keep the controls available.
 
 ### Added
 
+- Optional PIN on a share link, plus an access log. Creating a link can require a 4–8 digit PIN. Visitors unlock `/s/<token>` before the file is shown. The share dialog lists whether each active link was opened, when, and from which device and IP.
+- Range-aware video preview. `/api/files/preview` and shared media honor `Range` requests, return `206` partial content with the full object size, and advertise `Accept-Ranges: bytes`, so a player can start, seek, and read duration without downloading the whole video through the app.
+- Delete objects from the gallery. Each file has a checkbox in the top-left corner. Selecting one or more shows how many are selected, an X button that clears the selection, and a Delete action that removes those originals from B2 after confirmation. Collection membership and active share links for deleted files are cleaned up.
+- Download original from the file menu. The owner gets the stored photo or video through `/api/files/download`, which requires a session and sends the file as an attachment.
+- Grid view for the gallery. Icon buttons switch between the existing list and a thumbnail grid on Files, day pages, and collection pages. The choice stays in the URL (`view=grid`) and is kept when search or filters change.
 - Search and filter the gallery by name, type (photos or videos), and capture year. The same controls apply on Files, day pages, and collection pages. Filters stay in the URL (`q`, `type`, `year`) and run against the B2 listing; there is still no SQL file catalog.
 - Share links: the file menu opens a modal to choose an expiry (1 day, 7 days, 30 days, 1 year, never, or a custom date and time). Anyone with the URL can view that file until it expires or the owner turns the link off. The bucket stays private.
 - Virtual collections: folder tiles on Files, a per-file menu to add media, and a collection page to view, rename, or delete a list without moving objects in B2.
@@ -35,6 +45,8 @@ Format: newest first. Dates are commit dates from the repository history.
 
 ### Changed
 
+- Local `next dev` skips sign-in so gallery, upload, and share flows can be exercised without a production passkey. Production and Vercel still require a real session.
+- Bucket access goes through a `BucketStorage` interface. Backblaze B2 is the current provider; a later store can be swapped in by constructing a different class with the same methods.
 - Vercel Git auto-deploy is disabled. A failed CI run does not publish a new deployment.
 - `npm run typecheck` runs `next typegen` first so `LayoutProps` exists on a clean checkout.
 

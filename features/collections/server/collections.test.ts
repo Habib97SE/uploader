@@ -5,7 +5,7 @@ import path from "node:path"
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest"
 
 import { applyTestAuthEnv } from "@/test/auth-env"
-import type { StoredFile } from "@/lib/b2"
+import type { StoredFile } from "@/lib/storage/types"
 
 vi.mock("next/cache", () => ({
   io: async () => undefined,
@@ -20,10 +20,10 @@ const holiday: StoredFile = {
   takenAt: 1,
 }
 
-const listB2Files = vi.fn()
+const listFiles = vi.fn()
 
 vi.mock("@/features/files/server", () => ({
-  listB2Files: (...args: unknown[]) => listB2Files(...args),
+  listFiles: (...args: unknown[]) => listFiles(...args),
 }))
 
 let tempDir = ""
@@ -40,8 +40,8 @@ afterAll(async () => {
 })
 
 beforeEach(async () => {
-  listB2Files.mockReset()
-  listB2Files.mockResolvedValue([holiday])
+  listFiles.mockReset()
+  listFiles.mockResolvedValue([holiday])
   const { getDb } = await import("@/lib/db")
   const db = await getDb()
   await db.batch(

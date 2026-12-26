@@ -9,6 +9,7 @@ const AUTH_ENV_KEYS = [
   "TURSO_AUTH_TOKEN",
   "VERCEL",
   "E2E_AUTH_BYPASS",
+  "AUTH_REQUIRED",
 ] as const
 
 export function snapshotEnv() {
@@ -42,6 +43,7 @@ export function applyTestAuthEnv(
   setEnv("TURSO_AUTH_TOKEN", undefined)
   setEnv("VERCEL", undefined)
   setEnv("E2E_AUTH_BYPASS", undefined)
+  setEnv("AUTH_REQUIRED", undefined)
 
   for (const [key, value] of Object.entries(overrides)) {
     setEnv(key, value)

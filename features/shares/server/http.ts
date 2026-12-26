@@ -4,14 +4,20 @@ import { requireApiSession } from "@/features/auth/server/dal"
 import {
   assertSameOrigin,
   authErrorResponse,
+  getRequestIp,
   jsonError,
 } from "@/features/auth/server/http"
 import { AuthError } from "@/features/auth/server/errors"
-import { downloadB2Object } from "@/features/files/server"
+import { requestedByteRange } from "@/features/files/lib/range"
+import { streamedFileResponse } from "@/features/files/server/stream-file"
+import { downloadObject } from "@/features/files/server"
+import {
+  authorizeShareMedia,
+  unlockPublicShare,
+} from "@/features/shares/server/public"
 import {
   createShare,
   listSharesForFile,
-  resolvePublicShare,
   revokeShare,
 } from "@/features/shares/server/shares"
 import { ShareError } from "@/features/shares/server/errors"
@@ -58,6 +64,7 @@ export async function handleCreateShare(request: Request) {
       fileName: body?.fileName,
       preset: body?.preset,
       expiresAt: body?.expiresAt,
+      pin: body?.pin,
     })
     return Response.json({ share }, { status: 201 })
   } catch (error) {
@@ -85,28 +92,57 @@ function unavailableShare() {
   )
 }
 
-export async function handleShareMedia(token: string) {
+function lockedShare() {
+  return Response.json({ error: "PIN required" }, { status: 401 })
+}
+
+export async function handleUnlockShare(token: string, request: Request) {
   try {
-    const share = await resolvePublicShare(token)
-    if (!share) return unavailableShare()
+    assertSameOrigin(request)
+    const body = await readJson(request)
+    const unlocked = await unlockPublicShare({
+      token,
+      pin: body?.pin,
+      ip: getRequestIp(request),
+      userAgent: request.headers.get("user-agent"),
+    })
+    return new Response(JSON.stringify({ ok: true }), {
+      status: 200,
+      headers: {
+        "content-type": "application/json",
+        "set-cookie": unlocked.cookie,
+      },
+    })
+  } catch (error) {
+    return shareErrorResponse(error, "Could not unlock that share link")
+  }
+}
 
-    const response = await downloadB2Object(share.fileName)
-    if (!response.ok || !response.body) {
-      return Response.json(
-        { error: "Could not open that file" },
-        { status: response.status === 404 ? 404 : 502 }
-      )
-    }
+export async function handleShareMedia(
+  token: string,
+  request: Request,
+  options: { head?: boolean } = {}
+) {
+  try {
+    const access = await authorizeShareMedia(token, request)
+    if (access.status === "unavailable") return unavailableShare()
+    if (access.status === "locked") return lockedShare()
 
-    const contentType = response.headers.get("content-type") || share.contentType
+    const share = access.share
+    const range = options.head
+      ? "bytes=0-0"
+      : requestedByteRange(request.headers.get("range"))
+    const response = await downloadObject(share.fileName, range)
+    const contentType =
+      response.headers.get("content-type") || share.contentType || ""
     const inline = isInlineSafeType(contentType)
 
-    return new Response(response.body, {
-      headers: {
-        "Content-Type": inline ? contentType : "application/octet-stream",
-        "Cache-Control": "private, no-store",
-        "Content-Disposition": inline ? "inline" : "attachment",
-      },
+    return streamedFileResponse(response, {
+      contentType: inline ? contentType : "application/octet-stream",
+      disposition: inline ? "inline" : "attachment",
+      head: options.head,
+      ranges: true,
+      range,
     })
   } catch (error) {
     console.error("Could not open that shared file", error)

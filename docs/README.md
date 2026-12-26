@@ -10,10 +10,10 @@ The product name in the UI is **Gallery backup**. The repository name is `upload
 - Accepts photos and videos only, including multiple files, drag and drop, and paste.
 - Uploads files **directly from the browser to Backblaze B2**. The Next.js server authorizes each upload; it does not proxy file bytes.
 - Stores a capture timestamp (`taken-at`) on each object so the gallery can group files by the day they were taken.
-- Lists backed-up files, shows storage stats, and surfaces “On this day” memories across years. The owner can search by name and filter by type and year.
+- Lists backed-up files, shows storage stats, and surfaces “On this day” memories across years. The owner can search by name, filter by type and year, switch between list and grid views, and delete selected originals.
 - Lets the owner group photos and videos into virtual collections that appear as folders without creating B2 prefixes.
-- Lets the owner create a share link so someone else can view one file without signing in. Expiry can be 1 day, 7 days, 30 days, 1 year, never, or a custom date and time.
-- Proxies file previews through an authenticated API, and shared files through a token-gated API, so the bucket stays private.
+- Lets the owner create a share link so someone else can view one file without signing in. Expiry can be 1 day, 7 days, 30 days, 1 year, never, or a custom date and time. A PIN is optional. The share dialog shows whether each active link was opened.
+- Proxies file previews and original downloads through authenticated APIs, and shared files through a token-gated API, so the bucket stays private. Video previews honor byte-range requests so playback can start, seek, and read duration without fetching the whole object.
 
 This is a **single-owner** application. There is no multi-user account model. A share link reveals one file, not the gallery.
 
@@ -32,7 +32,7 @@ This is a **single-owner** application. There is no multi-user account model. A 
 
 - Node.js 20.9 or later (Next.js 16 requirement; the repo is developed on Node 24)
 - npm
-- A Backblaze B2 bucket and an application key that can list, upload, and download files in that bucket
+- A Backblaze B2 bucket and an application key that can list, upload, download, and delete files in that bucket
 - A WebAuthn-capable browser for first-time setup
 - For production: a hosted Turso database (local SQLite files are not used on Vercel)
 
@@ -76,14 +76,14 @@ Use a different value for `AUTH_SETUP_SECRET` and `AUTH_SESSION_SECRET`.
 ### Backblaze B2
 
 1. Create a **private** bucket.
-2. Create an application key restricted to that bucket, with at least list, read, and write capabilities.
+2. Create an application key restricted to that bucket, with at least list, read, write, and delete capabilities.
 3. Put the key ID, secret, bucket ID, and bucket name in `.env`.
 
 The browser Content-Security-Policy allows `connect-src` to `https://*.backblaze.com` and `https://*.backblazeb2.com` so direct uploads can reach B2.
 
 ### Local database
 
-In development, if `TURSO_DATABASE_URL` is unset, the app uses `file:.data/auth.sqlite`. That SQLite file stores auth state, collection membership, and share-link hashes. The `.data/` directory is created automatically and is gitignored. Schema is applied on first connection (`CREATE TABLE IF NOT EXISTS`).
+In development, if `TURSO_DATABASE_URL` is unset, the app uses `file:.data/auth.sqlite`. That SQLite file stores auth state, collection membership, share-link hashes, optional PIN hashes, and share access logs. The `.data/` directory is created automatically and is gitignored. Schema is applied on first connection (`CREATE TABLE IF NOT EXISTS`).
 
 ## Run locally
 
@@ -158,7 +158,7 @@ features/upload/     Direct-to-B2 upload queue and server handlers
 features/files/      Gallery listing, grouping, search and filters, previews
 features/collections/ Virtual collections and membership APIs
 features/shares/      Share-link create, revoke, and public viewing
-lib/                 B2 client, media helpers, timestamps, shared DB
+lib/                 Storage provider, media helpers, timestamps, shared DB
 e2e/                 Playwright specs and mock B2
 test/                Vitest harnesses
 docs/                Project documentation

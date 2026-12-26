@@ -48,6 +48,7 @@ export default defineConfig({
       reuseExistingServer: false,
       env: e2eWebServerEnv({
         E2E_AUTH_BYPASS: "",
+        AUTH_REQUIRED: "1",
         AUTH_SETUP_SECRET: "e2e-setup-secret",
         AUTH_SESSION_SECRET: "e2e-session-secret",
         WEBAUTHN_RP_ID: "localhost",

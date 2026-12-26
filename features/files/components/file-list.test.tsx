@@ -62,4 +62,21 @@ describe("FileList", () => {
     expect(screen.getByRole("heading", { name: "2024" })).toBeInTheDocument()
     expect(screen.getByRole("heading", { name: "2023" })).toBeInTheDocument()
   })
+
+  test("renders a grid of thumbnails with the same preview links", () => {
+    render(<FileList view="grid" files={[file()]} />)
+
+    expect(screen.getByText("June 2024")).toBeInTheDocument()
+    expect(screen.getByText("holiday.jpg")).toBeInTheDocument()
+    expect(screen.getByRole("link")).toHaveAttribute(
+      "href",
+      "/api/files/preview?fileName=2024-06-15%2F1718452800000-holiday.jpg"
+    )
+    expect(
+      screen.getByRole("button", { name: "Actions for holiday.jpg" })
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByText("2024-06-15/1718452800000-holiday.jpg")
+    ).not.toBeInTheDocument()
+  })
 })

@@ -57,7 +57,7 @@ cp .data/auth.sqlite ".data/auth-backup-$(date +%Y%m%d).sqlite"
 
 Copy WAL files too if the process is running, or stop the app first.
 
-Auth dumps contain passkey public keys, session hashes, recovery hashes, IPs, collection membership, and share-token hashes. Treat them as secrets.
+Auth dumps contain passkey public keys, session hashes, recovery hashes, IPs, collection membership, share-token hashes, PIN hashes, and share access logs. Treat them as secrets.
 
 ### 3. Configuration and secrets
 

@@ -2,10 +2,10 @@
 
 Two stores are used:
 
-1. **libSQL / SQLite (Turso)** — authentication and session state, plus virtual collection membership and share-link hashes.
+1. **libSQL / SQLite (Turso)** — authentication and session state, plus virtual collection membership, share-link hashes, optional share PINs, and share access logs.
 2. **Backblaze B2** — photo and video objects plus capture timestamps.
 
-There is no ORM and no checked-in migration folder. `getAuthDb()` runs `CREATE TABLE IF NOT EXISTS` on first use.
+There is no ORM and no checked-in migration folder. `getAuthDb()` runs `CREATE TABLE IF NOT EXISTS` on first use, then adds missing share columns on existing databases.
 
 ## Connection
 
@@ -154,11 +154,11 @@ Names are trimmed, 1–60 characters, unique without regard to case.
 
 Primary key: `(collection_id, file_name)`. Index: `collection_items_file_name`.
 
-Reads join `file_name` to `listB2Files()`. Keys missing from B2 are hidden. Deleting a collection deletes membership rows only.
+Reads join `file_name` to `storage.listFiles()`. Keys missing from B2 are hidden. Deleting a collection deletes membership rows only. Deleting gallery originals also deletes matching membership rows.
 
 ## Share schema
 
-Capability URLs for one file. The raw token is never stored ([ADR 0013](./adr/0013-share-links.md)).
+Capability URLs for one file. The raw token is never stored ([ADR 0013](./adr/0013-share-links.md)). An optional PIN is stored only as a scrypt hash ([ADR 0016](./adr/0016-share-pin-and-access-log.md)).
 
 ### `file_shares`
 
@@ -172,10 +172,41 @@ Capability URLs for one file. The raw token is never stored ([ADR 0013](./adr/00
 | `created_at` | INTEGER | NOT NULL |
 | `expires_at` | INTEGER | nullable (`NULL` means never) |
 | `revoked_at` | INTEGER | nullable |
+| `pin_hash` | TEXT | nullable scrypt hash; `NULL` means the link has no PIN |
+| `last_opened_at` | INTEGER | nullable |
+| `open_count` | INTEGER | NOT NULL DEFAULT 0 |
 
 Index: `file_shares_file_name`.
 
-A share is usable when `revoked_at` is null and `expires_at` is null or still in the future. Turning a link off sets `revoked_at`. Expired and revoked rows stay in the table; public reads ignore them.
+A share is usable when `revoked_at` is null and `expires_at` is null or still in the future. A PIN-protected share also needs a valid unlock cookie. Turning a link off sets `revoked_at`. Deleting the original file also revokes active share rows for that key. Expired and revoked rows stay in the table; public reads ignore them.
+
+Existing databases add `pin_hash`, `last_opened_at`, and `open_count` on startup if those columns are missing.
+
+### `file_share_accesses`
+
+| Column | Type | Constraints |
+| --- | --- | --- |
+| `id` | TEXT | PRIMARY KEY |
+| `share_id` | TEXT | NOT NULL |
+| `opened_at` | INTEGER | NOT NULL |
+| `ip` | TEXT | nullable |
+| `user_agent` | TEXT | nullable, truncated |
+
+Index: `file_share_accesses_share` on `(share_id, opened_at)`.
+
+A row is written when a visitor successfully opens `/s/<token>` (after the PIN, if one is set). Media range requests are not logged.
+
+### `share_pin_attempts`
+
+| Column | Type | Constraints |
+| --- | --- | --- |
+| `id` | TEXT | PRIMARY KEY |
+| `share_id` | TEXT | NOT NULL |
+| `ip` | TEXT | NOT NULL |
+| `created_at` | INTEGER | NOT NULL |
+| `success` | INTEGER | NOT NULL (0 or 1) |
+
+On each check, rows older than 15 minutes are deleted. Unlock is rejected after 5 failed PINs from one IP, or 12 failed PINs for that share, in the window.
 
 ## Relationships
 
@@ -191,6 +222,8 @@ auth_attempts       →  client IP
 collections         →  owner (implicit)
 collection_items    →  collections.id and B2 object key (not a SQL FK)
 file_shares         →  B2 object key (not a SQL FK)
+file_share_accesses →  file_shares.id (not a SQL FK)
+share_pin_attempts  →  file_shares.id (not a SQL FK)
 ```
 
 SQLite PRIMARY KEY implies a unique index on each table’s key column. No other indexes are declared. For this single-owner workload that is sufficient. If `auth_attempts` grew without the TTL delete, an index on `(ip, created_at)` would be the first addition.
@@ -231,8 +264,9 @@ Download URL pattern used by the server:
 
 | Rule | Enforcement |
 | --- | --- |
-| Preview/complete/share object keys cannot traverse paths | `isSafeObjectKey` |
+| Preview/download/delete/complete/share object keys cannot traverse paths | `isSafeObjectKey` |
 | Share tokens never stored in plaintext | SHA-256 hash in `file_shares.token_hash` |
+| Share PINs never stored in plaintext | scrypt hash in `file_shares.pin_hash` |
 | Complete keys must match dated upload pattern | `OBJECT_KEY` regex |
 | Uploaded size must match authorize size (simple) | `b2_get_file_info` |
 | Large finish name must match authorized key | complete handler |
@@ -253,4 +287,4 @@ WAL/SHM siblings may appear next to SQLite files. `.data/` is gitignored.
 
 ## Backup implications
 
-Losing the auth database does **not** delete photos. It does destroy passkeys, sessions, recovery hashes, collection membership, and share links. Restore procedure: [Disaster recovery](./DISASTER_RECOVERY.md).
+Losing the auth database does **not** delete photos. It does destroy passkeys, sessions, recovery hashes, collection membership, share links, PIN hashes, and share access logs. Restore procedure: [Disaster recovery](./DISASTER_RECOVERY.md).

@@ -5,11 +5,11 @@ import path from "node:path"
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest"
 
 import { applyTestAuthEnv } from "@/test/auth-env"
-import type { StoredFile } from "@/lib/b2"
+import type { StoredFile } from "@/lib/storage/types"
 
 const requireApiSession = vi.fn()
-const listB2Files = vi.fn()
-const downloadB2Object = vi.fn()
+const listFiles = vi.fn()
+const downloadObject = vi.fn()
 
 vi.mock("next/cache", () => ({
   io: async () => undefined,
@@ -20,8 +20,8 @@ vi.mock("@/features/auth/server/dal", () => ({
 }))
 
 vi.mock("@/features/files/server", () => ({
-  listB2Files: (...args: unknown[]) => listB2Files(...args),
-  downloadB2Object: (...args: unknown[]) => downloadB2Object(...args),
+  listFiles: (...args: unknown[]) => listFiles(...args),
+  downloadObject: (...args: unknown[]) => downloadObject(...args),
 }))
 
 const holiday: StoredFile = {
@@ -48,13 +48,20 @@ afterAll(async () => {
 
 beforeEach(async () => {
   requireApiSession.mockReset()
-  listB2Files.mockReset()
-  downloadB2Object.mockReset()
+  listFiles.mockReset()
+  downloadObject.mockReset()
   requireApiSession.mockResolvedValue(null)
-  listB2Files.mockResolvedValue([holiday])
+  listFiles.mockResolvedValue([holiday])
   const { getDb } = await import("@/lib/db")
   const db = await getDb()
-  await db.execute("DELETE FROM file_shares")
+  await db.batch(
+    [
+      "DELETE FROM file_share_accesses",
+      "DELETE FROM share_pin_attempts",
+      "DELETE FROM file_shares",
+    ],
+    "write"
+  )
 })
 
 function jsonRequest(
@@ -118,7 +125,7 @@ describe("shares API", () => {
     }
     const token = share.path.slice("/s/".length)
 
-    downloadB2Object.mockResolvedValue(
+    downloadObject.mockResolvedValue(
       new Response("image-bytes", {
         status: 200,
         headers: { "content-type": "image/jpeg" },
@@ -136,8 +143,47 @@ describe("shares API", () => {
     expect(media.status).toBe(200)
     expect(media.headers.get("content-type")).toBe("image/jpeg")
     expect(media.headers.get("cache-control")).toBe("private, no-store")
+    expect(media.headers.get("accept-ranges")).toBe("bytes")
     await expect(media.text()).resolves.toBe("image-bytes")
     expect(requireApiSession).toHaveBeenCalledTimes(1)
+  })
+
+  test("forwards a byte range for shared media", async () => {
+    const { POST } = await import("@/app/api/shares/route")
+    const created = await POST(
+      jsonRequest("http://localhost:3000/api/shares", "POST", {
+        fileName: holiday.fileName,
+        preset: "1d",
+      })
+    )
+    const { share } = (await created.json()) as {
+      share: { path: string }
+    }
+    const token = share.path.slice("/s/".length)
+
+    downloadObject.mockResolvedValue(
+      new Response("im", {
+        status: 206,
+        headers: {
+          "content-type": "image/jpeg",
+          "content-length": "2",
+          "content-range": "bytes 0-1/11",
+        },
+      })
+    )
+
+    const { GET } = await import("@/app/api/shares/[id]/media/route")
+    const media = await GET(
+      new Request(`http://localhost:3000/api/shares/${token}/media`, {
+        headers: { Range: "bytes=0-1" },
+      }),
+      { params: Promise.resolve({ id: token }) }
+    )
+
+    expect(downloadObject).toHaveBeenCalledWith(holiday.fileName, "bytes=0-1")
+    expect(media.status).toBe(206)
+    expect(media.headers.get("content-range")).toBe("bytes 0-1/11")
+    await expect(media.text()).resolves.toBe("im")
   })
 
   test("returns 404 for an unknown or expired public token", async () => {
@@ -157,6 +203,66 @@ describe("shares API", () => {
     await expect(missing.json()).resolves.toEqual({
       error: "This share link is no longer available",
     })
-    expect(downloadB2Object).not.toHaveBeenCalled()
+    expect(downloadObject).not.toHaveBeenCalled()
+  })
+
+  test("keeps PIN-protected media locked until the visitor unlocks it", async () => {
+    const { POST } = await import("@/app/api/shares/route")
+    const created = await POST(
+      jsonRequest("http://localhost:3000/api/shares", "POST", {
+        fileName: holiday.fileName,
+        preset: "1d",
+        pin: "1357",
+      })
+    )
+    expect(created.status).toBe(201)
+    const { share } = (await created.json()) as {
+      share: { path: string; pinRequired: boolean }
+    }
+    expect(share.pinRequired).toBe(true)
+    const token = share.path.slice("/s/".length)
+
+    const { GET } = await import("@/app/api/shares/[id]/media/route")
+    const locked = await GET(
+      new Request(`http://localhost:3000/api/shares/${token}/media`),
+      { params: Promise.resolve({ id: token }) }
+    )
+    expect(locked.status).toBe(401)
+    await expect(locked.json()).resolves.toEqual({ error: "PIN required" })
+    expect(downloadObject).not.toHaveBeenCalled()
+
+    const { POST: unlock } = await import("@/app/api/shares/[id]/unlock/route")
+    const wrong = await unlock(
+      jsonRequest(`http://localhost:3000/api/shares/${token}/unlock`, "POST", {
+        pin: "0000",
+      }),
+      { params: Promise.resolve({ id: token }) }
+    )
+    expect(wrong.status).toBe(400)
+
+    const unlocked = await unlock(
+      jsonRequest(`http://localhost:3000/api/shares/${token}/unlock`, "POST", {
+        pin: "1357",
+      }),
+      { params: Promise.resolve({ id: token }) }
+    )
+    expect(unlocked.status).toBe(200)
+    const cookie = unlocked.headers.get("set-cookie")
+    expect(cookie).toMatch(/gallery_share_/)
+
+    downloadObject.mockResolvedValue(
+      new Response("image-bytes", {
+        status: 200,
+        headers: { "content-type": "image/jpeg" },
+      })
+    )
+    const media = await GET(
+      new Request(`http://localhost:3000/api/shares/${token}/media`, {
+        headers: { cookie: cookie?.split(";")[0] ?? "" },
+      }),
+      { params: Promise.resolve({ id: token }) }
+    )
+    expect(media.status).toBe(200)
+    await expect(media.text()).resolves.toBe("image-bytes")
   })
 })

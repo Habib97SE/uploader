@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 import type { NextRequest } from "next/server"
 
-import { isE2eAuthBypassEnabled } from "@/features/auth/e2e-bypass"
+import { isAuthBypassEnabled } from "@/features/auth/auth-bypass"
 import {
   API_CONTENT_SECURITY_POLICY,
   pageContentSecurityPolicy,
@@ -23,12 +23,14 @@ export function proxy(request: NextRequest) {
   const isApi = pathname.startsWith("/api/")
   const isPublicSharePage = /^\/s\/[^/]+$/.test(pathname)
   const isPublicShareMedia = /^\/api\/shares\/[^/]+\/media$/.test(pathname)
+  const isPublicShareUnlock = /^\/api\/shares\/[^/]+\/unlock$/.test(pathname)
   const isPublic =
     pathname.startsWith("/api/auth/") ||
     pathname === "/login" ||
     isPublicSharePage ||
-    isPublicShareMedia
-  const signedIn = isE2eAuthBypassEnabled() || hasSessionCookie(request)
+    isPublicShareMedia ||
+    isPublicShareUnlock
+  const signedIn = isAuthBypassEnabled() || hasSessionCookie(request)
 
   if (isApi) {
     return withPolicy(

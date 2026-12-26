@@ -5,7 +5,7 @@ import path from "node:path"
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest"
 
 import { applyTestAuthEnv } from "@/test/auth-env"
-import type { StoredFile } from "@/lib/b2"
+import type { StoredFile } from "@/lib/storage/types"
 
 vi.mock("next/cache", () => ({
   io: async () => undefined,
@@ -20,10 +20,10 @@ const holiday: StoredFile = {
   takenAt: 1,
 }
 
-const listB2Files = vi.fn()
+const listFiles = vi.fn()
 
 vi.mock("@/features/files/server", () => ({
-  listB2Files: (...args: unknown[]) => listB2Files(...args),
+  listFiles: (...args: unknown[]) => listFiles(...args),
 }))
 
 let tempDir = ""
@@ -40,17 +40,27 @@ afterAll(async () => {
 })
 
 beforeEach(async () => {
-  listB2Files.mockReset()
-  listB2Files.mockResolvedValue([holiday])
+  listFiles.mockReset()
+  listFiles.mockResolvedValue([holiday])
   const { getDb } = await import("@/lib/db")
   const db = await getDb()
-  await db.execute("DELETE FROM file_shares")
+  await db.batch(
+    [
+      "DELETE FROM file_share_accesses",
+      "DELETE FROM share_pin_attempts",
+      "DELETE FROM file_shares",
+    ],
+    "write"
+  )
 })
 
 describe("share store", () => {
   test("creates a hashed token and resolves it until expiry", async () => {
-    const { createShare, resolvePublicShare, listSharesForFile } = await import(
+    const { createShare, listSharesForFile } = await import(
       "@/features/shares/server/shares"
+    )
+    const { resolvePublicShare } = await import(
+      "@/features/shares/server/public"
     )
     const { getDb } = await import("@/lib/db")
 
@@ -73,8 +83,11 @@ describe("share store", () => {
   })
 
   test("hides expired and revoked links", async () => {
-    const { createShare, resolvePublicShare, revokeShare } = await import(
+    const { createShare, revokeShare } = await import(
       "@/features/shares/server/shares"
+    )
+    const { resolvePublicShare } = await import(
+      "@/features/shares/server/public"
     )
     const { getDb } = await import("@/lib/db")
 
@@ -108,12 +121,99 @@ describe("share store", () => {
       createShare({ fileName: "../secret.jpg", preset: "1d" })
     ).rejects.toMatchObject({ message: "Missing file name" })
 
-    listB2Files.mockResolvedValue([])
+    listFiles.mockResolvedValue([])
     await expect(
       createShare({ fileName: holiday.fileName, preset: "1d" })
     ).rejects.toMatchObject({
       message: "That file is not in the gallery",
       status: 404,
     })
+  })
+
+  test("stores a PIN hash and keeps the file locked until unlock", async () => {
+    const { createShare, listSharesForFile } = await import(
+      "@/features/shares/server/shares"
+    )
+    const { resolvePublicShare, unlockPublicShare } = await import(
+      "@/features/shares/server/public"
+    )
+    const { getDb } = await import("@/lib/db")
+
+    await expect(
+      createShare({ fileName: holiday.fileName, preset: "1d", pin: "12" })
+    ).rejects.toMatchObject({ message: "PIN must be 4 to 8 digits" })
+
+    const created = await createShare({
+      fileName: holiday.fileName,
+      preset: "7d",
+      pin: "2468",
+    })
+    const token = created.path.slice("/s/".length)
+
+    expect(created.pinRequired).toBe(true)
+    await expect(resolvePublicShare(token)).resolves.toBeNull()
+    await expect(listSharesForFile(holiday.fileName)).resolves.toMatchObject([
+      { id: created.id, pinRequired: true, openCount: 0 },
+    ])
+
+    const db = await getDb()
+    const stored = await db.execute("SELECT pin_hash FROM file_shares")
+    expect(stored.rows[0]?.pin_hash).not.toBe("2468")
+
+    await expect(
+      unlockPublicShare({
+        token,
+        pin: "0000",
+        ip: "203.0.113.10",
+        userAgent: "iPhone",
+      })
+    ).rejects.toMatchObject({ message: "That PIN is not correct" })
+
+    const unlocked = await unlockPublicShare({
+      token,
+      pin: "2468",
+      ip: "203.0.113.10",
+      userAgent: "iPhone",
+    })
+    const cookieValue = unlocked.cookie.split(";")[0]?.split("=")[1]
+    await expect(resolvePublicShare(token, cookieValue)).resolves.toMatchObject({
+      fileName: holiday.fileName,
+    })
+  })
+
+  test("records a successful open and lists it for the owner", async () => {
+    const { createShare, listSharesForFile } = await import(
+      "@/features/shares/server/shares"
+    )
+    const { recordShareAccess } = await import("@/features/shares/server/access")
+
+    const created = await createShare({
+      fileName: holiday.fileName,
+      preset: "7d",
+    })
+
+    await recordShareAccess({
+      shareId: created.id,
+      ip: "203.0.113.10",
+      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+    })
+    await recordShareAccess({
+      shareId: created.id,
+      ip: "203.0.113.10",
+      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+    })
+
+    await expect(listSharesForFile(holiday.fileName)).resolves.toMatchObject([
+      {
+        id: created.id,
+        openCount: 1,
+        accesses: [
+          {
+            ip: "203.0.113.10",
+            device: "Mac",
+          },
+        ],
+      },
+    ])
   })
 })

@@ -1,6 +1,6 @@
 # Architecture
 
-Gallery backup is a Next.js App Router application. The browser talks to same-origin APIs for auth, upload authorization, collections, share links, and previews. Media bytes go from the browser to Backblaze B2. Auth state, virtual collection membership, and share-link hashes live in libSQL. File metadata is not stored in SQL; listing reads B2.
+Gallery backup is a Next.js App Router application. The browser talks to same-origin APIs for auth, upload authorization, collections, share links, previews, original downloads, and deletes. Media bytes go from the browser to the active bucket provider (Backblaze B2 today). Auth state, virtual collection membership, share-link hashes, optional PIN hashes, and share access logs live in libSQL. File metadata is not stored in SQL; listing reads the bucket.
 
 ## Context
 
@@ -26,32 +26,35 @@ Gallery backup is a Next.js App Router application. The browser talks to same-or
 Next.js 16 request proxy runs before pages and APIs (except static assets). It checks for a session cookie (`gallery_session` or `__Host-gallery_session`). Missing cookie:
 
 - pages except `/login` and `/s/<token>` → redirect `/login`
-- `/api/*` (except `/api/auth/*` and `/api/shares/<token>/media`) → `401 { error: "Sign in required" }`
+- `/api/*` (except `/api/auth/*`, `/api/shares/<token>/media`, and `/api/shares/<token>/unlock`) → `401 { error: "Sign in required" }`
 
-`/login`, `/api/auth/*`, `/s/<token>`, and `/api/shares/<token>/media` always pass through. The proxy does **not** validate the session in the database; it only checks cookie presence. Server components and route handlers call `getSession()` / `requireSession()` for the real check.
+`/login`, `/api/auth/*`, `/s/<token>`, `/api/shares/<token>/media`, and `/api/shares/<token>/unlock` always pass through. The proxy does **not** validate the session in the database; it only checks cookie presence. Server components and route handlers call `getSession()` / `requireSession()` for the real check.
 
-An e2e bypass (`E2E_AUTH_BYPASS=1`) is honored only when `NODE_ENV` is not production and `VERCEL` is unset.
+Local development (`NODE_ENV=development`) and the e2e bypass (`E2E_AUTH_BYPASS=1`) are treated as signed in only when `VERCEL` is unset. Production always requires a real session. The auth Playwright project sets `AUTH_REQUIRED=1` so login can still be tested under `next dev` ([ADR 0015](./adr/0015-development-auth-bypass.md)).
 
 ### App Router (`app/`)
 
 | Route | Role |
 | --- | --- |
 | `/` | Upload dashboard |
-| `/files` | Gallery and collection folders; optional `q`, `type`, `year` filters |
-| `/files/day/[day]` | Same month-day across years (`MM-DD`); same filters |
-| `/files/collections/[id]` | One virtual collection; same filters |
+| `/files` | Gallery and collection folders; optional `q`, `type`, `year` filters and `view=grid` |
+| `/files/day/[day]` | Same month-day across years (`MM-DD`); same filters and view |
+| `/files/collections/[id]` | One virtual collection; same filters and view |
 | `/s/[token]` | Public viewer for one shared file |
 | `/login` | Setup and sign-in |
 | `/security` | Passkeys, recovery codes, sign-out |
 | `/api/auth/*` | Auth JSON APIs |
 | `/api/upload/*` | Upload authorize / part / complete |
 | `/api/files/preview` | Authenticated B2 download proxy |
+| `/api/files/download` | Authenticated original-file download |
+| `/api/files/delete` | Authenticated bulk delete of gallery originals |
 | `/api/collections` | List or create collections |
 | `/api/collections/[id]` | Read, rename, or delete a collection |
 | `/api/collections/[id]/items` | Add or remove a file in a collection |
 | `/api/shares` | List or create share links |
 | `/api/shares/[id]` | Revoke a share link |
 | `/api/shares/[token]/media` | Public token-gated B2 download proxy |
+| `/api/shares/[token]/unlock` | Public PIN unlock for a share link |
 
 Authenticated pages wrap data loaders in `RequireAuth`, which redirects to `/login` if the session is invalid.
 
@@ -78,11 +81,11 @@ Client queue (`useUploadQueue`) accepts media, reads capture time, then:
 
 `POST /api/upload` remains as a 410 stub so old clients cannot send file bodies through the app.
 
-Server B2 helpers live in `features/upload/server/b2-direct.ts` and `lib/b2.ts`. Account authorization is cached in process memory for 12 hours and refreshed on 401.
+Server storage helpers live behind `BucketStorage` in `lib/storage/`. `BackblazeB2Storage` is the active provider. Account authorization is cached in process memory for 12 hours and refreshed on 401.
 
 ### Files feature (`features/files`)
 
-`listB2Files` pages `b2_list_file_names` (1000 per page), maps `fileInfo["taken-at"]`, and sorts newest capture first. Display helpers group by local date. Gallery search and filters (`q`, `type`, `year`) run on that in-memory listing; they do not add a SQL file catalog. Stats, “On this day”, and collection tiles stay on the full archive so overview cards do not change while the file list is filtered. Previews never expose B2 credentials; the route downloads with the account token and streams the body with `Cache-Control: private, no-store`.
+`storage.listFiles()` pages `b2_list_file_names` (1000 per page), maps `fileInfo["taken-at"]`, and sorts newest capture first. Display helpers group by local date. Gallery search and filters (`q`, `type`, `year`) and the list or grid view (`view`) run on that in-memory listing; they do not add a SQL file catalog. Stats, “On this day”, and collection tiles stay on the full archive so overview cards do not change while the file list is filtered. Previews and original downloads never expose B2 credentials; the routes download with the account token and stream the body with `Cache-Control: private, no-store`. Preview stays inline for allowlisted types and forwards byte-range requests so video playback can seek and read the file length; download always uses `Content-Disposition: attachment`. Gallery delete posts selected object keys to `/api/files/delete`; the server lists the bucket, deletes each matching B2 file version, then removes collection membership and revokes active share links for those keys.
 
 ### Collections feature (`features/collections`)
 
@@ -90,14 +93,14 @@ Collections are virtual folders. Turso stores names and B2 object keys. The File
 
 ### Shares feature (`features/shares`)
 
-The owner creates a capability URL for one file and chooses when it expires. Turso stores only the token hash. Visitors open `/s/<token>`; media streams through `/api/shares/<token>/media` with the server B2 key ([ADR 0013](./adr/0013-share-links.md)).
+The owner creates a capability URL for one file, chooses when it expires, and may require a PIN. Turso stores the token hash, optional PIN hash, and access log. Visitors open `/s/<token>`; a PIN-protected link stays locked until `/api/shares/<token>/unlock` succeeds. Media streams through `/api/shares/<token>/media` with the server B2 key ([ADR 0013](./adr/0013-share-links.md), [ADR 0016](./adr/0016-share-pin-and-access-log.md)).
 
 ### Shared libraries (`lib/`)
 
-- `b2.ts` — authorize, list, download, object key rules
+- `storage/` — `BucketStorage` interface, object-key rules, and the Backblaze B2 provider
 - `media.ts` — image/video detection
 - `taken-at.ts` — plausible timestamp parsing (not before 1990-01-01 UTC, not more than one day in the future)
-- `bucket-name.ts` — header badge label
+- `bucket-name.ts` — header badge label from the active storage provider
 
 ## Request flows
 
@@ -132,16 +135,24 @@ Browser                     App                         B2
 ### Preview
 
 ```text
-Browser --GET /api/files/preview?fileName=...--> App --authorized GET--> B2
-                                         stream body back to browser
+Browser --GET /api/files/preview?fileName=... (+ Range)--> App --authorized GET (+ Range)--> B2
+                                         200 or 206 body back to browser
+```
+
+### Download
+
+```text
+Browser --GET /api/files/download?fileName=...--> App --authorized GET--> B2
+                                         attachment body back to browser
 ```
 
 ### Share view
 
 ```text
 Visitor --GET /s/<token>--> App looks up token hash
-Visitor --GET /api/shares/<token>/media--> App --authorized GET--> B2
-                                         stream body back to visitor
+Visitor --POST /api/shares/<token>/unlock--> App checks PIN hash when a PIN is set
+Visitor --GET /api/shares/<token>/media (+ Range)--> App --authorized GET (+ Range)--> B2
+                                         200 or 206 body back to visitor
 ```
 
 ## Data ownership
@@ -152,16 +163,16 @@ Visitor --GET /api/shares/<token>/media--> App --authorized GET--> B2
 | Capture time | B2 `fileInfo.taken-at` | Milliseconds since epoch, as string |
 | Passkeys, sessions, recovery hashes, challenges, rate-limit rows | libSQL | See [Database](./DATABASE.md) |
 | Collection names and membership | libSQL | Overlay on B2 object keys; not a file catalog |
-| Share-link hashes and expiry | libSQL | Capability tokens for one B2 object key |
+| Share-link hashes, optional PIN hashes, expiry, and access log | libSQL | Capability tokens for one B2 object key |
 | Secrets | Environment | Never written to the repo |
 
 ## Security boundaries
 
 1. Proxy cookie gate, with public share pages and share media as the exception
 2. Server session validation for owner pages and owner APIs
-3. Share-token hash lookup for `/s/<token>` and `/api/shares/<token>/media`
-4. Same-origin checks on mutating auth, upload, collection, and share APIs
-5. Object-key allowlist on preview, share create, and complete
+3. Share-token hash lookup for `/s/<token>` and `/api/shares/<token>/media`, plus PIN unlock when the link requires one
+4. Same-origin checks on mutating auth, upload, collection, share, and delete APIs
+5. Object-key allowlist on preview, download, delete, share create, and complete
 6. CSP restricting where the browser may upload
 7. Private B2 bucket; downloads use the server application key
 

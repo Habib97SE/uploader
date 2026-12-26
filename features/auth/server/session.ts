@@ -3,7 +3,7 @@ import "server-only"
 import { io } from "next/cache"
 import { cookies } from "next/headers"
 
-import { isE2eAuthBypassEnabled } from "@/features/auth/e2e-bypass"
+import { isAuthBypassEnabled } from "@/features/auth/auth-bypass"
 import { cookieOptions, getAuthConfig } from "@/features/auth/server/config"
 import { randomId, sha256 } from "@/features/auth/server/crypto"
 import { getAuthDb } from "@/features/auth/server/db"
@@ -60,10 +60,10 @@ export async function createSession(userAgent: string | null) {
 export async function getSession(): Promise<AuthSession | null> {
   await io()
 
-  if (isE2eAuthBypassEnabled()) {
+  if (isAuthBypassEnabled()) {
     await cookies()
     return {
-      idHash: "e2e-bypass",
+      idHash: "auth-bypass",
       createdAt: Date.now(),
       expiresAt: Number.MAX_SAFE_INTEGER,
     }

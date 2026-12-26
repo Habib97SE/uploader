@@ -19,6 +19,7 @@ let tempDir = ""
 beforeAll(async () => {
   tempDir = await mkdtemp(path.join(tmpdir(), "uploader-session-"))
   applyTestAuthEnv({
+    NODE_ENV: "test",
     TURSO_DATABASE_URL: `file:${path.join(tempDir, "auth.sqlite")}`,
   })
 })
@@ -28,6 +29,10 @@ afterAll(async () => {
 })
 
 beforeEach(async () => {
+  applyTestAuthEnv({
+    NODE_ENV: "test",
+    TURSO_DATABASE_URL: `file:${path.join(tempDir, "auth.sqlite")}`,
+  })
   resetCookieJar()
   const { getAuthDb } = await import("@/features/auth/server/db")
   const db = await getAuthDb()
@@ -45,9 +50,27 @@ describe("session lifecycle", () => {
     const { getSession } = await import("@/features/auth/server/session")
 
     try {
-      await expect(getSession()).resolves.toMatchObject({ idHash: "e2e-bypass" })
+      await expect(getSession()).resolves.toMatchObject({ idHash: "auth-bypass" })
     } finally {
       delete process.env.E2E_AUTH_BYPASS
+    }
+  })
+
+  test("returns a synthetic session in development", async () => {
+    const databaseUrl = `file:${path.join(tempDir, "auth.sqlite")}`
+    applyTestAuthEnv({
+      NODE_ENV: "development",
+      TURSO_DATABASE_URL: databaseUrl,
+    })
+    const { getSession } = await import("@/features/auth/server/session")
+
+    try {
+      await expect(getSession()).resolves.toMatchObject({ idHash: "auth-bypass" })
+    } finally {
+      applyTestAuthEnv({
+        NODE_ENV: "test",
+        TURSO_DATABASE_URL: databaseUrl,
+      })
     }
   })
 

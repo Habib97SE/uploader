@@ -1,5 +1,7 @@
 import "server-only"
 
+import { storage } from "@/lib/storage"
+
 export function getBucketDisplayName() {
-  return process.env.BLACKBLAZE_BUCKET_NAME || "Backblaze B2"
+  return storage.getDisplayName()
 }

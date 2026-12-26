@@ -53,6 +53,29 @@ test("lets a signed-out visitor open a share link without unlocking the gallery"
   )
   expect(media.ok()).toBeTruthy()
 
+  const locked = await page.request.post("/api/shares", {
+    headers: {
+      origin: AUTH_URL,
+      "content-type": "application/json",
+    },
+    data: { fileName: HOLIDAY_FILE, preset: "1d", pin: "2468" },
+  })
+  expect(locked.ok()).toBeTruthy()
+  const lockedBody = (await locked.json()) as { share: { path: string } }
+  const lockedVisitor = await browser.newContext()
+  const lockedPage = await lockedVisitor.newPage()
+  await lockedPage.goto(lockedBody.share.path)
+  await expect(
+    lockedPage.getByRole("heading", { name: "This shared file is locked" })
+  ).toBeVisible()
+  await lockedPage.getByLabel("Share PIN").fill("2468")
+  await lockedPage.getByRole("button", { name: "Unlock" }).click()
+  await expect(
+    lockedPage.getByRole("heading", { name: "holiday.jpg" })
+  ).toBeVisible()
+  await lockedVisitor.close()
+
+
   await visitorPage.goto("/files")
   await expect(visitorPage).toHaveURL(/\/login$/)
   await visitor.close()

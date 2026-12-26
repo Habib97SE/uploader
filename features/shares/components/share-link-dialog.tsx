@@ -14,8 +14,13 @@ import {
 import { Input } from "@/components/ui/input"
 import { sharesFetch } from "@/features/shares/lib/client"
 import type { SharePreset } from "@/features/shares/lib/expiry"
+import { SHARE_PIN_MAX_LENGTH, isSharePin } from "@/features/shares/lib/pin"
 import type { CreatedShare, ShareSummary } from "@/features/shares/lib/types"
-import { displayFileName, formatUploadedAt } from "@/features/files/lib/display"
+import {
+  ShareLinkItem,
+  expiryLabel,
+} from "@/features/shares/components/share-link-item"
+import { displayFileName } from "@/features/files/lib/display"
 
 const EXPIRY_OPTIONS: { id: SharePreset; label: string }[] = [
   { id: "1d", label: "1 day" },
@@ -37,11 +42,6 @@ function toDateTimeLocalValue(date: Date) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
-function expiryLabel(expiresAt: number | null) {
-  if (expiresAt == null) return "Never expires"
-  return `Expires ${formatUploadedAt(expiresAt)}`
-}
-
 export function ShareLinkDialog({
   fileName,
   open,
@@ -49,6 +49,9 @@ export function ShareLinkDialog({
 }: ShareLinkDialogProps) {
   const [preset, setPreset] = useState<SharePreset>("7d")
   const [customValue, setCustomValue] = useState("")
+  const [pinEnabled, setPinEnabled] = useState(false)
+  const [pin, setPin] = useState("")
+  const [createdPin, setCreatedPin] = useState("")
   const [shares, setShares] = useState<ShareSummary[]>([])
   const [created, setCreated] = useState<CreatedShare | null>(null)
   const [shareUrl, setShareUrl] = useState("")
@@ -98,20 +101,14 @@ export function ShareLinkDialog({
           preset,
           expiresAt:
             preset === "custom" ? new Date(customValue).getTime() : undefined,
+          pin: pinEnabled ? pin : undefined,
         }),
       })
       const data = (await response.json()) as { share: CreatedShare }
       setCreated(data.share)
+      setCreatedPin(pinEnabled ? pin : "")
       setShareUrl(`${window.location.origin}${data.share.path}`)
-      setShares((current) => [
-        {
-          id: data.share.id,
-          fileName: data.share.fileName,
-          createdAt: data.share.createdAt,
-          expiresAt: data.share.expiresAt,
-        },
-        ...current,
-      ])
+      setShares((current) => [data.share, ...current])
     } catch (caught) {
       setError(
         caught instanceof Error
@@ -140,6 +137,7 @@ export function ShareLinkDialog({
       setShares((current) => current.filter((share) => share.id !== shareId))
       if (created?.id === shareId) {
         setCreated(null)
+        setCreatedPin("")
         setShareUrl("")
       }
     } catch (caught) {
@@ -153,13 +151,16 @@ export function ShareLinkDialog({
     }
   }
 
+  const otherShares = shares.filter((share) => share.id !== created?.id)
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Share link</DialogTitle>
           <DialogDescription>
-            Anyone with the link can view {label} until it expires.
+            Anyone with the link can view {label} until it expires. A PIN is
+            optional.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
@@ -197,10 +198,42 @@ export function ShareLinkDialog({
               aria-label="Custom expiry date and time"
             />
           ) : null}
+          <label className="flex h-11 cursor-pointer items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="size-4"
+              checked={pinEnabled}
+              disabled={pending}
+              onChange={(event) => {
+                setPinEnabled(event.target.checked)
+                if (!event.target.checked) setPin("")
+              }}
+            />
+            Require a PIN
+          </label>
+          {pinEnabled ? (
+            <Input
+              type="password"
+              inputMode="numeric"
+              autoComplete="off"
+              pattern="[0-9]*"
+              maxLength={SHARE_PIN_MAX_LENGTH}
+              value={pin}
+              onChange={(event) => setPin(event.target.value.replace(/\D/g, ""))}
+              className="h-11"
+              aria-label="Share PIN"
+              placeholder="4 to 8 digits"
+              disabled={pending}
+            />
+          ) : null}
           <Button
             type="button"
             className="h-11 w-full cursor-pointer touch-manipulation"
-            disabled={pending || (preset === "custom" && !customValue)}
+            disabled={
+              pending ||
+              (preset === "custom" && !customValue) ||
+              (pinEnabled && !isSharePin(pin))
+            }
             onClick={() => {
               void createLink()
             }}
@@ -218,6 +251,14 @@ export function ShareLinkDialog({
                 className="h-11"
                 aria-label="Shareable link"
               />
+              {created.pinRequired && createdPin ? (
+                <Input
+                  readOnly
+                  value={createdPin}
+                  className="h-11"
+                  aria-label="PIN for this link"
+                />
+              ) : null}
               <div className="flex flex-col gap-2 sm:flex-row">
                 <Button
                   type="button"
@@ -245,30 +286,17 @@ export function ShareLinkDialog({
           ) : null}
           {loading ? (
             <p className="text-sm text-muted-foreground">Loading share links…</p>
-          ) : shares.filter((share) => share.id !== created?.id).length > 0 ? (
+          ) : otherShares.length > 0 ? (
             <ul className="space-y-2">
-              {shares
-                .filter((share) => share.id !== created?.id)
-                .map((share) => (
-                <li
+              {otherShares.map((share) => (
+                <ShareLinkItem
                   key={share.id}
-                  className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2"
-                >
-                  <span className="text-xs text-muted-foreground">
-                    {expiryLabel(share.expiresAt)}
-                  </span>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    className="h-9 cursor-pointer touch-manipulation"
-                    disabled={pending}
-                    onClick={() => {
-                      void turnOff(share.id)
-                    }}
-                  >
-                    Turn off
-                  </Button>
-                </li>
+                  share={share}
+                  pending={pending}
+                  onTurnOff={(shareId) => {
+                    void turnOff(shareId)
+                  }}
+                />
               ))}
             </ul>
           ) : null}

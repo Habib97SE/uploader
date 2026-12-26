@@ -3,11 +3,9 @@ import { afterEach, describe, expect, test, vi } from "vitest"
 
 import {
   buildObjectKey,
-  encodeB2FileName,
-  getAuthorizeUrl,
   isSafeObjectKey,
   sanitizeFileName,
-} from "@/lib/b2"
+} from "@/lib/storage/keys"
 
 afterEach(() => {
   vi.useRealTimers()
@@ -87,50 +85,5 @@ describe("isSafeObjectKey", () => {
     expect(isSafeObjectKey("2024-06-15/../secret.jpg")).toBe(false)
     expect(isSafeObjectKey("2024-06-15/..")).toBe(false)
     expect(isSafeObjectKey("folder\\photo.jpg")).toBe(false)
-  })
-})
-
-describe("encodeB2FileName", () => {
-  test("encodes reserved characters but keeps path separators", () => {
-    expect(encodeB2FileName("2024-06-15/1718452800000-holiday photo.jpg")).toBe(
-      "2024-06-15/1718452800000-holiday%20photo.jpg"
-    )
-  })
-
-  test("encodes unicode and hash characters", () => {
-    expect(encodeB2FileName("2024-06-15/café#1.jpg")).toBe(
-      "2024-06-15/caf%C3%A9%231.jpg"
-    )
-  })
-})
-
-describe("getAuthorizeUrl", () => {
-  const originalUrl = process.env.BLACKBLAZE_AUTHORIZE_URL
-
-  afterEach(() => {
-    if (originalUrl === undefined) delete process.env.BLACKBLAZE_AUTHORIZE_URL
-    else process.env.BLACKBLAZE_AUTHORIZE_URL = originalUrl
-  })
-
-  test("defaults to the Backblaze authorize endpoint", () => {
-    delete process.env.BLACKBLAZE_AUTHORIZE_URL
-    expect(getAuthorizeUrl()).toBe(
-      "https://api.backblazeb2.com/b2api/v3/b2_authorize_account"
-    )
-  })
-
-  test("allows a loopback mock outside production", () => {
-    process.env.BLACKBLAZE_AUTHORIZE_URL =
-      "http://127.0.0.1:3199/b2api/v3/b2_authorize_account"
-    expect(getAuthorizeUrl()).toBe(
-      "http://127.0.0.1:3199/b2api/v3/b2_authorize_account"
-    )
-  })
-
-  test("rejects a non-Backblaze authorize host", () => {
-    process.env.BLACKBLAZE_AUTHORIZE_URL = "https://evil.example/authorize"
-    expect(() => getAuthorizeUrl()).toThrow(
-      "BLACKBLAZE_AUTHORIZE_URL must be the Backblaze authorize endpoint"
-    )
   })
 })

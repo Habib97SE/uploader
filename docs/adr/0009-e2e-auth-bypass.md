@@ -1,6 +1,6 @@
 # ADR 0009: Local-only e2e auth bypass
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by [ADR 0015](./0015-development-auth-bypass.md))
 - **Date:** 2026-12-25
 
 ## Context

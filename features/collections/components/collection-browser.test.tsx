@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest"
 import { CollectionError } from "@/features/collections/server/errors"
 import type { StoredFile } from "@/features/files/lib/types"
 
-const listB2Files = vi.fn()
+const listFiles = vi.fn()
 const getCollection = vi.fn()
 
 vi.mock("next/cache", () => ({
@@ -17,7 +17,7 @@ vi.mock("next/navigation", () => ({
 }))
 
 vi.mock("@/features/files/server", () => ({
-  listB2Files: (...args: unknown[]) => listB2Files(...args),
+  listFiles: (...args: unknown[]) => listFiles(...args),
 }))
 
 vi.mock("@/features/collections/server", async (importOriginal) => {
@@ -39,13 +39,13 @@ const photo: StoredFile = {
 }
 
 beforeEach(() => {
-  listB2Files.mockReset()
+  listFiles.mockReset()
   getCollection.mockReset()
 })
 
 describe("CollectionBrowser", () => {
   test("shows collection files", async () => {
-    listB2Files.mockResolvedValue([photo])
+    listFiles.mockResolvedValue([photo])
     getCollection.mockResolvedValue({
       id: "col_12345678",
       name: "Trip",
@@ -76,7 +76,7 @@ describe("CollectionBrowser", () => {
       fileName: "2024-06-16/1-clip.mp4",
       contentType: "video/mp4",
     }
-    listB2Files.mockResolvedValue([photo, video])
+    listFiles.mockResolvedValue([photo, video])
     getCollection.mockResolvedValue({
       id: "col_12345678",
       name: "Trip",
@@ -105,7 +105,7 @@ describe("CollectionBrowser", () => {
   })
 
   test("shows a not found state", async () => {
-    listB2Files.mockResolvedValue([photo])
+    listFiles.mockResolvedValue([photo])
     getCollection.mockRejectedValue(
       new CollectionError("Collection not found", 404)
     )

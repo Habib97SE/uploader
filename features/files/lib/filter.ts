@@ -11,6 +11,7 @@ export const FILE_FILTER_EMPTY_MESSAGE =
   "No photos or videos match these filters."
 
 export type FileTypeFilter = "all" | "photo" | "video"
+export type FileView = "list" | "grid"
 
 export type FileFilters = {
   query: string
@@ -53,17 +54,28 @@ export function parseFileFilters(
   return { query, type, year }
 }
 
+export function parseFileView(
+  searchParams: FileSearchParams = {}
+): FileView {
+  return firstParam(searchParams.view) === "grid" ? "grid" : "list"
+}
+
 export function isFileFilterActive(filters: FileFilters) {
   return (
     filters.query !== "" || filters.type !== "all" || filters.year !== "all"
   )
 }
 
-export function fileFiltersHref(pathname: string, filters: FileFilters) {
+export function fileFiltersHref(
+  pathname: string,
+  filters: FileFilters,
+  view: FileView = "list"
+) {
   const params = new URLSearchParams()
   if (filters.query) params.set("q", filters.query)
   if (filters.type !== "all") params.set("type", filters.type)
   if (filters.year !== "all") params.set("year", filters.year)
+  if (view === "grid") params.set("view", "grid")
   const search = params.toString()
   return search ? `${pathname}?${search}` : pathname
 }

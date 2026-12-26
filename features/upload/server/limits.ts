@@ -1,0 +1,3 @@
+export const SIMPLE_UPLOAD_MAX_BYTES = 100 * 1024 * 1024
+export const LARGE_UPLOAD_PART_BYTES = 10 * 1024 * 1024
+export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024 * 1024

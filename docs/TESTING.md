@@ -8,7 +8,7 @@ The suite is meant to keep auth, upload authorization, gallery rendering, and th
 | --- | --- | --- |
 | Unit | Vitest | Pure helpers, crypto, B2 key rules, taken-at parsing, rate limit, config |
 | Component | Vitest + Testing Library | Login, security, upload queue, file list, pages |
-| Route | Vitest | Status codes and bodies for auth, upload, preview |
+| Route | Vitest | Status codes and bodies for auth, upload, preview, download, delete |
 | Gate | Vitest | `proxy.ts` redirects and 401s |
 | E2E | Playwright | Real browser navigation, cookies, upload UI, gallery, login recovery |
 
@@ -41,10 +41,12 @@ Environment: jsdom. Setup: `vitest.setup.ts` (jest-dom + Testing Library cleanup
 e2e/*.spec.ts            Main browser suite (auth bypass on)
 e2e/auth/login.spec.ts   Real session path (bypass off)
 e2e/files-filter.spec.ts Gallery search and type/year filters
-e2e/shares.spec.ts       Owner creates a share link and opens it
+e2e/files-view.spec.ts   Gallery list and grid view toggle
+e2e/files-delete.spec.ts Gallery bulk select, clear, and delete
+e2e/shares.spec.ts       Owner creates a share link, optional PIN, and access log
 e2e/auth/shares.spec.ts  Signed-out visitor opens a share link
 e2e/files-error.spec.ts  Listing failure
-e2e/mock-b2.mjs          Fake authorize, list, download
+e2e/mock-b2.mjs          Fake authorize, list, download, delete
 e2e/seed-auth.ts         Seeds login DB with a passkey + recovery code
 e2e/global-setup.ts      Deletes e2e SQLite files
 test/auth-env.ts         Isolated auth env for unit tests
@@ -60,10 +62,10 @@ Approximate coverage today: about 70 Vitest files and 10 Playwright specs (navig
 
 - **Auth:** config (production / Vercel rules), crypto, sessions and expiry, HTTP helpers, WebAuthn flows, rate limit, DAL, e2e bypass flags
 - **Upload:** authorize validation, simple vs large mode, complete verification, cancel, client queue concurrency, EXIF taken-at
-- **Files:** grouping, on-this-day, search and filters, preview route, load error
+- **Files:** grouping, on-this-day, search and filters, preview and range requests, download, and delete routes, bulk select, load error
 - **Collections:** name rules, membership overlay, collection APIs, folder tiles, file menu
-- **Shares:** expiry presets, hashed tokens, create/revoke, public media without a session
-- **B2:** object keys, sanitization, list mapping, auth cache retry
+- **Shares:** expiry presets, hashed tokens, optional PIN unlock, public media without a session, access log after a successful open
+- **Storage:** object keys, sanitization, B2 list mapping, auth cache retry
 - **Proxy:** public login/auth/share paths, redirect, API 401, bypass disabled in production
 
 ## Playwright projects
@@ -72,14 +74,14 @@ Approximate coverage today: about 70 Vitest files and 10 Playwright specs (navig
 
 - Browsers: Desktop Chrome, Pixel 5, iPhone 12
 - `E2E_AUTH_BYPASS=1`
-- Mock B2 serves a “today” file, `2024-06-15/1-holiday.jpg`, and `2024-06-16/1-clip.mp4`
+- Mock B2 serves a “today” file, `2024-06-15/1-holiday.jpg`, `2024-06-16/1-clip.mp4`, and per-project delete targets such as `2024-06-17/1-delete-desktop-chrome.jpg`
 - Upload spec mocks `/api/upload/authorize` and the fake B2 upload URL in the browser; it also asserts non-media files are rejected
 - Ignores `e2e/auth/` and `files-error.spec.ts`
 
 ### Auth (`playwright.auth.config.ts`)
 
 - Desktop Chrome only, serial, one worker
-- Bypass off
+- Bypass off (`AUTH_REQUIRED=1`)
 - `seedLoginDatabase()` writes a recovery code `ABCD-EFGH-JK23`
 - Covers signed-out redirect, preview 401, recovery sign-in, and opening a share link while signed out
 - Starts mock B2 so share creation and public media can run without a real bucket
@@ -107,10 +109,11 @@ When `CI` is set, Playwright forbids `test.only`, retries twice, and uses the Gi
 2. Passkey or recovery sign-in.
 3. Upload one photo; it appears on `/files`.
 4. Search by name and filter by type or year on Files.
-5. Preview opens.
-6. Create a share link, open it signed out, then turn the link off.
-7. `/security` lists the device.
-8. Sign out; preview URL returns 401.
+5. Preview opens, a video preview shows a duration and can request a byte range, and Download original from the file menu saves the file.
+6. Hover a thumbnail, select files with the checkbox, confirm the selected count, clear with X, and delete a disposable test file.
+7. Create a share link, open it signed out, confirm the access log, try an optional PIN, then turn the link off.
+8. `/security` lists the device.
+9. Sign out; preview, download, and delete URLs return 401.
 
 ## Gaps
 

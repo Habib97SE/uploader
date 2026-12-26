@@ -89,4 +89,19 @@ describe("FilesFilters", () => {
       scroll: false,
     })
   })
+
+  test("keeps the current view when filters change", () => {
+    render(
+      <FilesFilters
+        filters={{ query: "", type: "all", year: "all" }}
+        years={["2024"]}
+        view="grid"
+      />
+    )
+
+    fireEvent.click(screen.getByRole("button", { name: "Photos" }))
+    expect(replace).toHaveBeenCalledWith("/files?type=photo&view=grid", {
+      scroll: false,
+    })
+  })
 })

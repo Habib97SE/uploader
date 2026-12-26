@@ -35,6 +35,19 @@ export async function getAuthDb() {
   return client
 }
 
+async function addColumnIfMissing(
+  db: Client,
+  table: string,
+  column: string,
+  definition: string
+) {
+  const info = await db.execute(`PRAGMA table_info(${table})`)
+  const exists = info.rows.some((row) => row.name === column)
+  if (!exists) {
+    await db.execute(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`)
+  }
+}
+
 async function migrate(db: Client) {
   await db.batch(
     [
@@ -101,12 +114,40 @@ async function migrate(db: Client) {
         content_type TEXT NOT NULL,
         created_at INTEGER NOT NULL,
         expires_at INTEGER,
-        revoked_at INTEGER
+        revoked_at INTEGER,
+        pin_hash TEXT,
+        last_opened_at INTEGER,
+        open_count INTEGER NOT NULL DEFAULT 0
       )`,
       `CREATE INDEX IF NOT EXISTS file_shares_file_name
         ON file_shares (file_name)`,
+      `CREATE TABLE IF NOT EXISTS file_share_accesses (
+        id TEXT PRIMARY KEY,
+        share_id TEXT NOT NULL,
+        opened_at INTEGER NOT NULL,
+        ip TEXT,
+        user_agent TEXT
+      )`,
+      `CREATE INDEX IF NOT EXISTS file_share_accesses_share
+        ON file_share_accesses (share_id, opened_at)`,
+      `CREATE TABLE IF NOT EXISTS share_pin_attempts (
+        id TEXT PRIMARY KEY,
+        share_id TEXT NOT NULL,
+        ip TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        success INTEGER NOT NULL
+      )`,
     ],
     "write"
+  )
+
+  await addColumnIfMissing(db, "file_shares", "pin_hash", "TEXT")
+  await addColumnIfMissing(db, "file_shares", "last_opened_at", "INTEGER")
+  await addColumnIfMissing(
+    db,
+    "file_shares",
+    "open_count",
+    "INTEGER NOT NULL DEFAULT 0"
   )
 
   const owner = await db.execute({

@@ -26,6 +26,12 @@ describe("FileActions", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Actions for holiday.jpg" })
     )
+    expect(
+      screen.getByRole("menuitem", { name: "Download original" })
+    ).toHaveAttribute(
+      "href",
+      "/api/files/download?fileName=2024-06-15%2F1-holiday.jpg"
+    )
     expect(screen.getByRole("menuitem", { name: "Share link" })).toBeInTheDocument()
     fireEvent.click(screen.getByRole("menuitem", { name: "Add to collection" }))
 
@@ -35,5 +41,24 @@ describe("FileActions", () => {
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "Trip" })).toBeInTheDocument()
     })
+  })
+
+  test("hides overlay menus until hover or open", async () => {
+    const { FileActions } = await import(
+      "@/features/collections/components/file-actions"
+    )
+    const { container } = render(
+      <div className="group/file">
+        <FileActions fileName="2024-06-15/1-holiday.jpg" compact overlay />
+      </div>
+    )
+
+    const menu = container.firstElementChild?.firstElementChild
+    expect(menu).toHaveClass("opacity-0")
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Actions for holiday.jpg" })
+    )
+    expect(menu).toHaveClass("opacity-100")
   })
 })

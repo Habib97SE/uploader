@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest"
 
 import type { StoredFile } from "@/features/files/lib/types"
 
-const listB2Files = vi.fn()
+const listFiles = vi.fn()
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }),
@@ -11,7 +11,7 @@ vi.mock("next/navigation", () => ({
 }))
 
 vi.mock("@/features/files/server", () => ({
-  listB2Files: (...args: unknown[]) => listB2Files(...args),
+  listFiles: (...args: unknown[]) => listFiles(...args),
 }))
 
 const photo: StoredFile = {
@@ -24,7 +24,7 @@ const photo: StoredFile = {
 }
 
 beforeEach(() => {
-  listB2Files.mockReset()
+  listFiles.mockReset()
 })
 
 describe("DayBrowser", () => {
@@ -33,11 +33,11 @@ describe("DayBrowser", () => {
     render(await DayBrowser({ monthDay: "02-30" }))
 
     expect(screen.getByText("Unknown day")).toBeInTheDocument()
-    expect(listB2Files).not.toHaveBeenCalled()
+    expect(listFiles).not.toHaveBeenCalled()
   })
 
   test("shows files from the requested day", async () => {
-    listB2Files.mockResolvedValue([
+    listFiles.mockResolvedValue([
       photo,
       {
         ...photo,
@@ -57,7 +57,7 @@ describe("DayBrowser", () => {
   })
 
   test("filters day files by year", async () => {
-    listB2Files.mockResolvedValue([
+    listFiles.mockResolvedValue([
       photo,
       {
         ...photo,
@@ -83,7 +83,7 @@ describe("DayBrowser", () => {
   })
 
   test("shows an error when listing files fails", async () => {
-    listB2Files.mockRejectedValue(new Error("bucket unavailable"))
+    listFiles.mockRejectedValue(new Error("bucket unavailable"))
     const { DayBrowser } = await import("@/features/files/components/day-browser")
     render(await DayBrowser({ monthDay: "07-04" }))
 

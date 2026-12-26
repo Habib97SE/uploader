@@ -1,4 +1,8 @@
 import { FileActions } from "@/features/collections/components/file-actions"
+import {
+  FileSelectCheckbox,
+  FileSelectFrame,
+} from "@/features/files/components/files-selection"
 import { FileThumb } from "@/features/files/components/file-thumb"
 import {
   displayFileName,
@@ -10,6 +14,7 @@ import {
   groupFilesByYear,
   previewUrl,
 } from "@/features/files/lib/display"
+import type { FileView } from "@/features/files/lib/filter"
 import type { StoredFile } from "@/features/files/lib/types"
 import { formatBytes } from "@/lib/format-bytes"
 
@@ -18,6 +23,7 @@ type FileListProps = {
   grouping?: "month" | "year" | "date"
   collectionId?: string
   emptyMessage?: string
+  view?: FileView
 }
 
 function FileRows({
@@ -31,31 +37,40 @@ function FileRows({
     <ul className="space-y-3">
       {files.map((file) => (
         <li key={file.fileId} className="flex items-start gap-1">
-          <a
-            href={previewUrl(file.fileName)}
-            target="_blank"
-            rel="noreferrer"
-            className="flex min-h-14 min-w-0 flex-1 items-start gap-3 rounded-xl p-1 touch-manipulation hover:bg-primary/5"
+          <FileSelectFrame
+            fileName={file.fileName}
+            className="relative min-w-0 flex-1"
           >
-            <FileThumb file={file} />
-            <div className="min-w-0 flex-1 space-y-1">
-              <p className="truncate font-medium">
-                {displayFileName(file.fileName)}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                {formatBytes(file.contentLength)}
-              </p>
-              <p
-                className="text-xs text-muted-foreground"
-                suppressHydrationWarning
-              >
-                {formatFileMoment(file)}
-              </p>
-              <p className="truncate text-xs text-muted-foreground">
-                {file.fileName}
-              </p>
-            </div>
-          </a>
+            <FileSelectCheckbox
+              fileName={file.fileName}
+              className="top-1.5 left-1.5"
+            />
+            <a
+              href={previewUrl(file.fileName)}
+              target="_blank"
+              rel="noreferrer"
+              className="flex min-h-14 min-w-0 flex-1 items-start gap-3 rounded-xl p-1 touch-manipulation hover:bg-primary/5"
+            >
+              <FileThumb file={file} />
+              <div className="min-w-0 flex-1 space-y-1">
+                <p className="truncate font-medium">
+                  {displayFileName(file.fileName)}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {formatBytes(file.contentLength)}
+                </p>
+                <p
+                  className="text-xs text-muted-foreground"
+                  suppressHydrationWarning
+                >
+                  {formatFileMoment(file)}
+                </p>
+                <p className="truncate text-xs text-muted-foreground">
+                  {file.fileName}
+                </p>
+              </div>
+            </a>
+          </FileSelectFrame>
           <FileActions fileName={file.fileName} collectionId={collectionId} />
         </li>
       ))}
@@ -63,11 +78,77 @@ function FileRows({
   )
 }
 
+function FileTiles({
+  files,
+  collectionId,
+}: {
+  files: StoredFile[]
+  collectionId?: string
+}) {
+  return (
+    <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+      {files.map((file) => {
+        const name = displayFileName(file.fileName)
+
+        return (
+          <li key={file.fileId} className="relative min-w-0">
+            <FileSelectFrame fileName={file.fileName} className="relative">
+              <a
+                href={previewUrl(file.fileName)}
+                target="_blank"
+                rel="noreferrer"
+                className="flex min-h-14 flex-col gap-1 rounded-xl p-0.5 touch-manipulation hover:bg-primary/5"
+              >
+                <span className="block aspect-square overflow-hidden rounded-xl bg-primary/5 ring-1 ring-foreground/10">
+                  <FileThumb
+                    file={file}
+                    className="size-full rounded-xl object-cover [&_svg]:size-8"
+                  />
+                </span>
+                <span className="truncate px-0.5 text-xs font-medium">{name}</span>
+              </a>
+              <FileSelectCheckbox
+                fileName={file.fileName}
+                className="top-1 left-1"
+              />
+              <div className="pointer-events-none absolute top-1 right-1 z-10">
+                <FileActions
+                  fileName={file.fileName}
+                  collectionId={collectionId}
+                  compact
+                  overlay
+                />
+              </div>
+            </FileSelectFrame>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+function FileItems({
+  files,
+  collectionId,
+  view,
+}: {
+  files: StoredFile[]
+  collectionId?: string
+  view: FileView
+}) {
+  if (view === "grid") {
+    return <FileTiles files={files} collectionId={collectionId} />
+  }
+
+  return <FileRows files={files} collectionId={collectionId} />
+}
+
 export function FileList({
   files,
   grouping = "month",
   collectionId,
   emptyMessage = "Nothing backed up yet. Upload photos or videos to see them here.",
+  view = "list",
 }: FileListProps) {
   if (files.length === 0) {
     return (
@@ -83,7 +164,11 @@ export function FileList({
         {groupFilesByYear(files).map(([year, yearFiles]) => (
           <section key={year} className="space-y-3">
             <h2 className="text-sm font-medium text-muted-foreground">{year}</h2>
-            <FileRows files={yearFiles} collectionId={collectionId} />
+            <FileItems
+              files={yearFiles}
+              collectionId={collectionId}
+              view={view}
+            />
           </section>
         ))}
       </div>
@@ -101,7 +186,11 @@ export function FileList({
             >
               {formatDateHeading(dateKey)}
             </h2>
-            <FileRows files={groupedFiles} collectionId={collectionId} />
+            <FileItems
+              files={groupedFiles}
+              collectionId={collectionId}
+              view={view}
+            />
           </section>
         ))}
       </div>
@@ -127,7 +216,11 @@ export function FileList({
               >
                 {formatDateHeading(dateKey)}
               </h3>
-              <FileRows files={groupedFiles} collectionId={collectionId} />
+              <FileItems
+                files={groupedFiles}
+                collectionId={collectionId}
+                view={view}
+              />
             </div>
           ))}
         </section>

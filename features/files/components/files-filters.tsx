@@ -11,6 +11,7 @@ import {
   isFileFilterActive,
   type FileFilters,
   type FileTypeFilter,
+  type FileView,
 } from "@/features/files/lib/filter"
 
 const TYPE_OPTIONS: { id: FileTypeFilter; label: string }[] = [
@@ -22,9 +23,14 @@ const TYPE_OPTIONS: { id: FileTypeFilter; label: string }[] = [
 type FilesFiltersProps = {
   filters: FileFilters
   years: string[]
+  view?: FileView
 }
 
-export function FilesFilters({ filters, years }: FilesFiltersProps) {
+export function FilesFilters({
+  filters,
+  years,
+  view = "list",
+}: FilesFiltersProps) {
   const router = useRouter()
   const pathname = usePathname()
   const [query, setQuery] = useState(filters.query)
@@ -36,23 +42,27 @@ export function FilesFilters({ filters, years }: FilesFiltersProps) {
       const nextQuery = query.trim()
       if (nextQuery === filters.query) return
       router.replace(
-        fileFiltersHref(pathname, {
-          query: nextQuery,
-          type,
-          year,
-        }),
+        fileFiltersHref(
+          pathname,
+          {
+            query: nextQuery,
+            type,
+            year,
+          },
+          view
+        ),
         { scroll: false }
       )
     }, 200)
 
     return () => window.clearTimeout(timeout)
-  }, [filters.query, pathname, query, router, type, year])
+  }, [filters.query, pathname, query, router, type, view, year])
 
   function replaceFilters(next: FileFilters) {
     setQuery(next.query)
     setType(next.type)
     setYear(next.year)
-    router.replace(fileFiltersHref(pathname, next), { scroll: false })
+    router.replace(fileFiltersHref(pathname, next, view), { scroll: false })
   }
 
   function clearFilters() {

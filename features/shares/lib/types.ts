@@ -1,8 +1,18 @@
+export type ShareAccess = {
+  openedAt: number
+  ip: string | null
+  device: string
+}
+
 export type ShareSummary = {
   id: string
   fileName: string
   createdAt: number
   expiresAt: number | null
+  pinRequired: boolean
+  lastOpenedAt: number | null
+  openCount: number
+  accesses: ShareAccess[]
 }
 
 export type CreatedShare = ShareSummary & {
@@ -14,3 +24,8 @@ export type PublicShare = {
   contentType: string
   expiresAt: number | null
 }
+
+export type PublicShareView =
+  | { status: "unavailable" }
+  | { status: "locked" }
+  | ({ status: "open" } & PublicShare)

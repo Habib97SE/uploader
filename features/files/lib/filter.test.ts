@@ -9,6 +9,7 @@ import {
   isFileFilterActive,
   matchesFileName,
   parseFileFilters,
+  parseFileView,
 } from "@/features/files/lib/filter"
 
 function file(overrides: Partial<StoredFile> = {}): StoredFile {
@@ -40,6 +41,18 @@ describe("parseFileFilters", () => {
 
   test("uses the first value when a param is repeated", () => {
     expect(parseFileFilters({ q: ["clip", "other"] }).query).toBe("clip")
+  })
+})
+
+describe("parseFileView", () => {
+  test("reads the grid view from search params", () => {
+    expect(parseFileView({ view: "grid" })).toBe("grid")
+  })
+
+  test("defaults to the list view", () => {
+    expect(parseFileView()).toBe("list")
+    expect(parseFileView({ view: "list" })).toBe("list")
+    expect(parseFileView({ view: "cards" })).toBe("list")
   })
 })
 
@@ -96,6 +109,19 @@ describe("fileFiltersHref", () => {
         year: "2024",
       })
     ).toBe("/files?q=holiday&type=photo&year=2024")
+  })
+
+  test("keeps the grid view in the URL", () => {
+    expect(
+      fileFiltersHref("/files", { query: "", type: "all", year: "all" }, "grid")
+    ).toBe("/files?view=grid")
+    expect(
+      fileFiltersHref(
+        "/files",
+        { query: "holiday", type: "photo", year: "2024" },
+        "grid"
+      )
+    ).toBe("/files?q=holiday&type=photo&year=2024&view=grid")
   })
 })
 

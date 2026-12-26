@@ -30,6 +30,8 @@ export async function resetAuthState() {
       "DELETE FROM auth_attempts",
       "DELETE FROM collection_items",
       "DELETE FROM collections",
+      "DELETE FROM file_share_accesses",
+      "DELETE FROM share_pin_attempts",
       "DELETE FROM file_shares",
     ],
     "write"

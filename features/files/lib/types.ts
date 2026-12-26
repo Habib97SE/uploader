@@ -1,1 +1,1 @@
-export type { StoredFile } from "@/lib/b2"
+export type { StoredFile } from "@/lib/storage/types"

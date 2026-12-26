@@ -142,9 +142,9 @@ The workflow reads `VERCEL_TOKEN` from the environment, not from a `--token` fla
 
 1. Create a private bucket.
 2. Create an application key restricted to that bucket.
-3. Capabilities: list files, read files, write files. Large uploads need write.
+3. Capabilities: list files, read files, write files, and delete files. Large uploads need write.
 4. Optional: lifecycle rules for unfinished large files.
-5. Do not enable a public bucket URL. Owner previews go through `/api/files/preview`. Share links go through `/s/<token>` and `/api/shares/<token>/media`.
+5. Do not enable a public bucket URL. Owner previews go through `/api/files/preview`. Owner downloads go through `/api/files/download`. Share links go through `/s/<token>` and `/api/shares/<token>/media`.
 
 If the key is not restricted to one bucket, set `BLACKBLAZE_BUCKET_ID` (and name) because authorize may not return them.
 
@@ -163,7 +163,7 @@ If the key is not restricted to one bucket, set `BLACKBLAZE_BUCKET_ID` (and name
 
 - **App:** in Vercel, open Deployments, select the last good production deployment, and promote it. Git can stay on the bad commit until a fix is pushed. The next green `main` run deploys again.
 - **Auth DB:** schema is additive `IF NOT EXISTS` only; rolling back the app does not require a down migration today.
-- **B2 objects:** deploys do not mutate historical objects. Delete bad uploads in the B2 console if needed.
+- **B2 objects:** deploys do not mutate historical objects. The owner can delete selected originals from the gallery, or remove them in the B2 console.
 - **Secrets:** rotating B2 keys or session secrets is independent of app rollback. See [Runbook](./RUNBOOK.md).
 - **Vercel token:** revoke and replace `VERCEL_TOKEN` in GitHub if it leaks. Existing deployments stay up.
 

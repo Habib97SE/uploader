@@ -1,6 +1,6 @@
 # Security documentation
 
-Gallery backup is a private, single-owner archive. The security goal is: only the owner can list, upload, or create share links for objects in the B2 bucket, B2 credentials never ship to anonymous clients, and a visitor can view one file only with a valid share token.
+Gallery backup is a private, single-owner archive. The security goal is: only the owner can list, upload, delete, or create share links for objects in the B2 bucket, B2 credentials never ship to anonymous clients, and a visitor can view one file only with a valid share token.
 
 ## Assets
 
@@ -38,13 +38,13 @@ The proxy only checks that a session cookie exists. Authorization is enforced ag
 - **Errors:** auth routes return only messages raised as `AuthError`. Anything else is logged and replaced with a generic message.
 - **No passwords** are stored.
 
-E2E bypass (`E2E_AUTH_BYPASS=1`) creates a fake session. It is disabled when `NODE_ENV=production` or `VERCEL` is set.
+Local development (`NODE_ENV=development`) and the e2e bypass (`E2E_AUTH_BYPASS=1`) create a fake session. Both are disabled when `NODE_ENV=production` or `VERCEL` is set. Auth Playwright sets `AUTH_REQUIRED=1` to keep the real login path under test.
 
 ## Authorization
 
 There is one principal: the owner. Any valid session may:
 
-- list and preview all objects in the configured bucket
+- list, preview, download, and delete all objects in the configured bucket
 - authorize uploads
 - create, list, and turn off share links
 - create and manage collections
@@ -55,12 +55,12 @@ There is one principal: the owner. Any valid session may:
 
 There is no per-file ACL for the signed-in owner. Protecting the session is equivalent to protecting the archive.
 
-The owner can mint a capability URL for one object. The raw token exists only in that URL. Turso stores a SHA-256 hash. Anyone with a valid, unexpired, unrevoked token can view that file. Listing the gallery still requires a session.
+The owner can mint a capability URL for one object. The raw token exists only in that URL. Turso stores a SHA-256 hash. Anyone with a valid, unexpired, unrevoked token can view that file, unless the owner also set a PIN. The PIN is stored as a scrypt hash. A successful unlock sets an HTTP-only cookie for that share. Listing the gallery still requires a session.
 
 Unauthenticated access:
 
 - HTML except `/login` and `/s/<token>` → `/login`
-- APIs except `/api/auth/*` and `/api/shares/<token>/media` → 401
+- APIs except `/api/auth/*`, `/api/shares/<token>/media`, and `/api/shares/<token>/unlock` → 401
 - Auth APIs remain reachable so setup and login can work
 - Unknown, expired, revoked, or malformed share tokens return the same unavailable response
 
@@ -96,9 +96,11 @@ Metadata sets `robots: noindex, nofollow`.
 
 - Only allowlisted photo/video types are authorized (`lib/media.ts`). SVG is rejected because it can contain script.
 - Previews display only allowlisted types. Anything else already in the bucket is sent as a download.
+- Preview and shared media accept a single `bytes=` range and never forward other Range units to the bucket.
 - Size capped at 10 GiB.
 - Object keys generated server-side; complete checks the dated key pattern.
-- Preview rejects path traversal (`..`, `\`, leading `/`, length).
+- Preview and download reject path traversal (`..`, `\`, leading `/`, length).
+- Original downloads require a session and are sent as attachments with the display file name.
 - After simple upload, the server re-reads B2 file info (name, size, action).
 - Large upload part hashes must be 40 hex characters.
 - Direct upload tokens are returned only after session + origin checks. They authorize upload to B2, not download of the bucket.
@@ -106,16 +108,17 @@ Metadata sets `robots: noindex, nofollow`.
 
 Previews and shared media are `Cache-Control: private, no-store` so browsers and shared caches should not store them.
 
-Share media uses the same object-key and inline-type rules as previews. Creating, listing, and revoking shares requires a session; mutations also check origin.
+Share media uses the same object-key and inline-type rules as previews. Creating, listing, and revoking shares requires a session; mutations also check origin. PIN unlock is public, same-origin, and rate-limited: 5 failed PINs per IP per share, or 12 failed PINs per share, in 15 minutes. Opening a share page writes an access log row with time, IP, and user agent.
 
 ## Data protection
 
 | Data | At rest | Notes |
 | --- | --- | --- |
 | Media | B2 bucket (private) | Enable B2 encryption / account controls as offered by Backblaze |
-| Auth DB | Turso / SQLite | Contains public keys, session hashes, recovery hashes, IPs, collection membership, and share-token hashes |
+| Auth DB | Turso / SQLite | Contains public keys, session hashes, recovery hashes, IPs, collection membership, share-token hashes, PIN hashes, and share access logs |
 | Recovery plaintext | Owner’s offline copy only | Shown once in the UI |
 | Share tokens | Owner’s copied URL only | Database stores SHA-256 hashes |
+| Share PINs | Owner’s copy at create time | Database stores scrypt hashes |
 | Secrets | Host environment | Gitignore covers `.env*` except `.env.example` |
 
 Session IDs and recovery codes are not stored in plaintext. Passkey public keys are stored because verification requires them.
@@ -145,14 +148,14 @@ CI runs `npm audit --audit-level=high` on every pull request and `main` push. A 
 
 ## Known limitations
 
-- Objects cannot be deleted in the UI.
-- A stolen session can view, upload, and sign out devices until it expires (at most 7 days) or is signed out. It cannot change passkeys or recovery codes, except that a session stolen within 10 minutes of a recovery-code sign-in could add one passkey if the owner has not yet done so.
+- Gallery delete is immediate after confirmation. There is no trash or delayed permanent delete yet.
+- A stolen session can view, upload, delete, and sign out devices until it expires (at most 7 days) or is signed out. It cannot change passkeys or recovery codes, except that a session stolen within 10 minutes of a recovery-code sign-in could add one passkey if the owner has not yet done so.
 - Session cookies are not bound to a device, so malware on a signed-in device can still copy one.
 - Proxy session check is cookie presence only (handlers still validate).
 - In-memory B2 auth cache lives 12 hours per process.
 - No audit log of uploads beyond B2’s own records.
 - Single owner: compromise of any signed-in device is full compromise.
-- A forwarded share URL remains usable until it expires or the owner turns it off.
+- A forwarded share URL remains usable until it expires or the owner turns it off, unless that link also requires a PIN. A short PIN is only as strong as the unlock rate limit.
 
 ## Secure deployment checklist
 
@@ -164,8 +167,8 @@ CI runs `npm audit --audit-level=high` on every pull request and `main` push. A 
 6. `E2E_AUTH_BYPASS` unset.
 7. Recovery codes stored offline.
 8. Second passkey on a backup device.
-9. Confirm signed-out preview returns 401.
-10. Confirm a share URL opens without a session and an expired or revoked URL does not.
+9. Confirm signed-out preview, download, and delete return 401.
+10. Confirm a share URL opens without a session and an expired or revoked URL does not. Confirm a PIN-protected URL stays locked until the PIN is entered, and that the share dialog shows the open.
 11. Confirm GitHub Actions secrets are set and a red CI run does not deploy.
 
 ## Incident contacts

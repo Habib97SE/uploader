@@ -8,6 +8,7 @@ How to work in this repository without fighting the architecture.
 - Server-only code imports `server-only` and must not be imported from Client Components.
 - The B2 application key stays on the server. Upload tokens may be returned only to an authenticated authorize/part response.
 - Auth secrets stay in the environment.
+- `next dev` skips sign-in. Production and Vercel still require a session. Use `AUTH_REQUIRED=1` only when you need to exercise login locally.
 - Prefer extending tests when changing auth, upload verification, or key validation.
 
 ## Tooling
@@ -60,7 +61,7 @@ features/upload/         Queue UI, client upload, B2 authorize/complete
 features/files/          Listing UI, date grouping, search and filters, load helpers
 features/collections/    Virtual folders, membership APIs, collection UI
 features/shares/         Share links, expiry, public viewer
-lib/                     B2 account client, media detection, taken-at, shared DB
+lib/                     Storage provider, media detection, taken-at, shared DB
 proxy.ts                 Cookie gate
 e2e/                     Playwright + mock B2
 test/                    Auth env harness, cookie jar, EXIF fixtures
@@ -74,11 +75,12 @@ Client Components are marked `"use client"`. Pages that need a session wrap load
 - TypeScript throughout; avoid `any`.
 - Use `@/` imports.
 - JSON APIs return `{ error: string }` on failure.
-- Validate object keys with `isSafeObjectKey` before touching B2 downloads or completing uploads.
-- Mutating browser APIs that change auth or start uploads should call `assertSameOrigin`.
-- Do not add a SQL table for files unless ADR 0005 is revisited. Collection membership may store B2 object keys ([ADR 0012](./adr/0012-collection-overlay.md)). Share links store token hashes, not file catalogs ([ADR 0013](./adr/0013-share-links.md)).
+- Validate object keys with `isSafeObjectKey` before touching storage downloads, deletes, or completing uploads.
+- Talk to the bucket through `storage` from `@/lib/storage`. Switch providers by constructing a different `BucketStorage` class in `lib/storage/index.ts`.
+- Mutating browser APIs that change auth, start uploads, or delete gallery files should call `assertSameOrigin`.
+- Do not add a SQL table for files unless ADR 0005 is revisited. Collection membership may store B2 object keys ([ADR 0012](./adr/0012-collection-overlay.md)). Share links store token hashes, optional PIN hashes, and access logs, not file catalogs ([ADR 0013](./adr/0013-share-links.md), [ADR 0016](./adr/0016-share-pin-and-access-log.md)).
 - Do not reintroduce uploading file bodies through `/api/upload`.
-- Date display helpers belong in `features/files/lib/display.ts`. Gallery name, type, and year filters belong in `features/files/lib/filter.ts` and stay URL-driven.
+- Date display helpers belong in `features/files/lib/display.ts`. Gallery name, type, and year filters, plus the list or grid view, belong in `features/files/lib/filter.ts` and stay URL-driven.
 - Timestamp plausibility belongs in `lib/taken-at.ts`.
 
 Naming:
@@ -89,7 +91,7 @@ Naming:
 ## Adding an API route
 
 1. Add `app/api/.../route.ts`.
-2. Call `requireApiSession()` unless the route is part of `/api/auth` or a public share-media URL.
+2. Call `requireApiSession()` unless the route is part of `/api/auth` or a public share-media or share-unlock URL.
 3. For POST/PUT/PATCH/DELETE from the browser, call `assertSameOrigin`.
 4. Return `jsonError` / `Response.json`.
 5. Add a `route.test.ts` next to the handler.
@@ -125,4 +127,4 @@ When behavior changes, update the matching file under `docs/` in the same change
 
 ## Next.js notes
 
-This app is on Next.js 16. APIs differ from older Next versions. Read guides under `node_modules/next/dist/docs/` before changing caching, `proxy.ts`, or route handler behavior. Session and B2 listing call `io()` because `cacheComponents` is enabled.
+This app is on Next.js 16. APIs differ from older Next versions. Read guides under `node_modules/next/dist/docs/` before changing caching, `proxy.ts`, or route handler behavior. Session and storage listing call `io()` because `cacheComponents` is enabled.

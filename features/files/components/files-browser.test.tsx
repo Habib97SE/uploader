@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest"
 
 import type { StoredFile } from "@/features/files/lib/types"
 
-const listB2Files = vi.fn()
+const listFiles = vi.fn()
 
 vi.mock("next/cache", () => ({
   io: async () => undefined,
@@ -15,7 +15,7 @@ vi.mock("next/navigation", () => ({
 }))
 
 vi.mock("@/features/files/server", () => ({
-  listB2Files: (...args: unknown[]) => listB2Files(...args),
+  listFiles: (...args: unknown[]) => listFiles(...args),
 }))
 
 vi.mock("@/features/collections/server", () => ({
@@ -32,12 +32,12 @@ const photo: StoredFile = {
 }
 
 beforeEach(() => {
-  listB2Files.mockReset()
+  listFiles.mockReset()
 })
 
 describe("FilesBrowser", () => {
   test("renders stats and files after a successful load", async () => {
-    listB2Files.mockResolvedValue([photo])
+    listFiles.mockResolvedValue([photo])
     const { FilesBrowser } = await import(
       "@/features/files/components/files-browser"
     )
@@ -49,10 +49,40 @@ describe("FilesBrowser", () => {
     expect(screen.getByText("holiday.jpg")).toBeInTheDocument()
     expect(screen.getByText("Files")).toBeInTheDocument()
     expect(screen.getByRole("search")).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "List view" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    )
+    expect(screen.getByRole("button", { name: "Grid view" })).toBeInTheDocument()
+    expect(
+      screen.getByRole("checkbox", { name: "Select holiday.jpg" })
+    ).toBeInTheDocument()
+  })
+
+  test("renders the grid view from the URL", async () => {
+    listFiles.mockResolvedValue([photo])
+    const { FilesBrowser } = await import(
+      "@/features/files/components/files-browser"
+    )
+
+    render(
+      await FilesBrowser({
+        searchParams: Promise.resolve({ view: "grid" }),
+      })
+    )
+
+    expect(screen.getByRole("button", { name: "Grid view" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    )
+    expect(screen.getByText("holiday.jpg")).toBeInTheDocument()
+    expect(
+      screen.queryByText("2024-06-15/1-holiday.jpg")
+    ).not.toBeInTheDocument()
   })
 
   test("filters the gallery by name", async () => {
-    listB2Files.mockResolvedValue([
+    listFiles.mockResolvedValue([
       photo,
       {
         ...photo,
@@ -78,7 +108,7 @@ describe("FilesBrowser", () => {
   })
 
   test("shows an error when listing files fails", async () => {
-    listB2Files.mockRejectedValue(new Error("Could not list files in Backblaze B2"))
+    listFiles.mockRejectedValue(new Error("Could not list files in Backblaze B2"))
     const { FilesBrowser } = await import(
       "@/features/files/components/files-browser"
     )

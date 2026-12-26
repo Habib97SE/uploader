@@ -7,6 +7,7 @@ import { config, proxy } from "@/proxy"
 const originalBypass = process.env.E2E_AUTH_BYPASS
 const originalNodeEnv = process.env.NODE_ENV
 const originalVercel = process.env.VERCEL
+const originalAuthRequired = process.env.AUTH_REQUIRED
 
 function setEnv(key: string, value: string | undefined) {
   if (value === undefined) {
@@ -18,11 +19,14 @@ function setEnv(key: string, value: string | undefined) {
 
 beforeEach(() => {
   setEnv("E2E_AUTH_BYPASS", undefined)
+  setEnv("AUTH_REQUIRED", undefined)
   setEnv("VERCEL", undefined)
+  setEnv("NODE_ENV", "test")
 })
 
 afterEach(() => {
   setEnv("E2E_AUTH_BYPASS", originalBypass)
+  setEnv("AUTH_REQUIRED", originalAuthRequired)
   setEnv("NODE_ENV", originalNodeEnv)
   setEnv("VERCEL", originalVercel)
 })
@@ -47,6 +51,13 @@ describe("proxy", () => {
       proxy(
         requestFor(
           "/api/shares/abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG/media"
+        )
+      ).status
+    ).toBe(200)
+    expect(
+      proxy(
+        requestFor(
+          "/api/shares/abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG/unlock"
         )
       ).status
     ).toBe(200)
@@ -129,12 +140,28 @@ describe("proxy", () => {
     expect(policy).not.toContain("script-src")
   })
 
-  test("lets E2E runs through without a session cookie", () => {
-    setEnv("E2E_AUTH_BYPASS", "1")
+  test("lets local development through without a session cookie", () => {
     setEnv("NODE_ENV", "development")
 
     expect(proxy(requestFor("/files")).status).toBe(200)
     expect(proxy(requestFor("/api/upload/authorize")).status).toBe(200)
+  })
+
+  test("lets E2E runs through without a session cookie", () => {
+    setEnv("E2E_AUTH_BYPASS", "1")
+    setEnv("NODE_ENV", "test")
+
+    expect(proxy(requestFor("/files")).status).toBe(200)
+    expect(proxy(requestFor("/api/upload/authorize")).status).toBe(200)
+  })
+
+  test("keeps the login gate in development when AUTH_REQUIRED is set", () => {
+    setEnv("NODE_ENV", "development")
+    setEnv("AUTH_REQUIRED", "1")
+
+    const response = proxy(requestFor("/files"))
+    expect(response.status).toBe(307)
+    expect(response.headers.get("location")).toBe("http://localhost:3000/login")
   })
 
   test("keeps the login gate when the E2E flag is set in production", () => {

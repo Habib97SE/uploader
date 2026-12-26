@@ -10,7 +10,7 @@ How to diagnose production problems for Gallery backup. Pair with [Disaster reco
 | Auth config | `GET /api/auth/status` JSON |
 | Session | Signed-in `GET /` vs signed-out redirect |
 | B2 list | Signed-in `/files` |
-| B2 download | Signed-in preview URL |
+| B2 download | Signed-in preview or download URL |
 | Auth DB | App logs: Turso / libSQL errors |
 | Secrets present | Process environment on the host |
 
@@ -112,11 +112,14 @@ Retry the file. Do not relax key checks.
 - 404: object missing or wrong bucket
 - 502: B2 download failed (token, network, B2)
 - 400: unsafe `fileName`
+- 416: the player asked for a byte range past the end of the file
+- Video stays at 0:00: confirm preview `Range: bytes=0-` returns `206` with `Content-Range`, and `HEAD` finishes instead of hanging
 
 ### Share link unavailable
 
 - Public `/s/<token>` shows “This share link is no longer available” when the token is unknown, expired, or turned off.
-- Confirm the owner still has the original URL. Creating a new link does not restore an old token.
+- A PIN-protected link shows a PIN form. Media returns 401 `PIN required` until unlock succeeds. Repeated wrong PINs return 429.
+- Confirm the owner still has the original URL. Creating a new link does not restore an old token. The PIN is shown only when the link is created.
 - Media 404/502 follows the same B2 checks as preview.
 
 ### Rate limit (429)
@@ -146,7 +149,7 @@ Signed-in owner: Security → Create new recovery codes. Old unused codes stop w
 
 ### Unexpected objects in the bucket
 
-The app cannot delete from the UI. Use the B2 console or B2 CLI. Confirm the application key was not used outside the app.
+Select the files in the gallery and delete them, or use the B2 console or B2 CLI. After an in-app delete, confirm the application key has delete capability if the request failed. Confirm the application key was not used outside the app.
 
 ### Auth database unavailable
 
