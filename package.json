@@ -44,7 +44,37 @@
     "jsdom": "^31.3.0",
     "tailwindcss": "4.3.3",
     "typescript": "^5",
-    "vercel": "^65.2.0",
+    "vercel": "69.10.0",
     "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "js-yaml": "4.3.3",
+    "smol-toml": "1.9.1",
+    "tar": "8.2.1",
+    "@vercel/backends": {
+      "path-to-regexp": "8.4.2"
+    },
+    "@vercel/express": {
+      "path-to-regexp": "8.4.2"
+    },
+    "@vercel/hono": {
+      "path-to-regexp": "8.4.2"
+    },
+    "@vercel/node": {
+      "path-to-regexp": "6.3.0",
+      "undici": "6.29.2"
+    },
+    "@vercel/python-analysis": {
+      "minimatch": "11.0.27"
+    },
+    "@vercel/remix-builder": {
+      "path-to-regexp": "6.3.0"
+    },
+    "@vercel/static-config": {
+      "ajv": "8.20.0"
+    },
+    "@vercel/fun": {
+      "semver": "7.8.6"
+    }
   }
 }
