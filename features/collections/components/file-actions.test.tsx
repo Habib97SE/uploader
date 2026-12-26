@@ -26,6 +26,7 @@ describe("FileActions", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Actions for holiday.jpg" })
     )
+    expect(screen.getByRole("menuitem", { name: "Share link" })).toBeInTheDocument()
     fireEvent.click(screen.getByRole("menuitem", { name: "Add to collection" }))
 
     expect(

@@ -16,5 +16,6 @@ Decisions that shaped Gallery backup. Individual records live in [`docs/adr/`](.
 | [0010](./adr/0010-ci-gated-vercel-deploys.md) | CI-gated Vercel deployments | Accepted |
 | [0011](./adr/0011-nonce-csp.md) | Nonce-based script policy | Accepted |
 | [0012](./adr/0012-collection-overlay.md) | Collection overlay metadata in Turso | Accepted |
+| [0013](./adr/0013-share-links.md) | Capability share links | Accepted |
 
 New ADRs should use the next number, keep this index in sync, and record context, decision, and consequences.

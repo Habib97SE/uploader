@@ -59,8 +59,9 @@ Approximate coverage today: about 60 Vitest files and 6 Playwright specs (naviga
 - **Upload:** authorize validation, simple vs large mode, complete verification, cancel, client queue concurrency, EXIF taken-at
 - **Files:** grouping, on-this-day, preview route, load error
 - **Collections:** name rules, membership overlay, collection APIs, folder tiles, file menu
+- **Shares:** expiry presets, hashed tokens, create/revoke, public media without a session
 - **B2:** object keys, sanitization, list mapping, auth cache retry
-- **Proxy:** public login/auth paths, redirect, API 401, bypass disabled in production
+- **Proxy:** public login/auth/share paths, redirect, API 401, bypass disabled in production
 
 ## Playwright projects
 
@@ -77,7 +78,8 @@ Approximate coverage today: about 60 Vitest files and 6 Playwright specs (naviga
 - Desktop Chrome only, serial, one worker
 - Bypass off
 - `seedLoginDatabase()` writes a recovery code `ABCD-EFGH-JK23`
-- Covers signed-out redirect, preview 401, recovery sign-in
+- Covers signed-out redirect, preview 401, recovery sign-in, and opening a share link while signed out
+- Starts mock B2 so share creation and public media can run without a real bucket
 
 ### Files error (`playwright.error.config.ts`)
 

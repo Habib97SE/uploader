@@ -1,0 +1,59 @@
+import { expect, test } from "@playwright/test"
+
+import { AUTH_URL, E2E_RECOVERY_CODE, HOLIDAY_FILE } from "../helpers"
+import { seedLoginDatabase } from "../seed-auth"
+
+test.describe.configure({ mode: "serial" })
+
+test.beforeAll(async ({ request }) => {
+  await request.get("/api/auth/status")
+  await seedLoginDatabase()
+})
+
+test.beforeEach(async () => {
+  await seedLoginDatabase()
+})
+
+async function signInWithRecovery(page: import("@playwright/test").Page) {
+  await page.goto("/login")
+  await page.getByRole("button", { name: "Use a recovery code" }).click()
+  await page.getByPlaceholder("XXXX-XXXX-XXXX").fill(E2E_RECOVERY_CODE)
+  await page.getByRole("button", { name: "Unlock with recovery code" }).click()
+}
+
+test("lets a signed-out visitor open a share link without unlocking the gallery", async ({
+  page,
+  browser,
+}) => {
+  await signInWithRecovery(page)
+  await expect(page).toHaveURL(/\/security$/)
+
+  const created = await page.request.post("/api/shares", {
+    headers: {
+      origin: AUTH_URL,
+      "content-type": "application/json",
+    },
+    data: { fileName: HOLIDAY_FILE, preset: "1d" },
+  })
+  expect(created.ok()).toBeTruthy()
+  const body = (await created.json()) as { share: { path: string } }
+
+  const visitor = await browser.newContext()
+  const visitorPage = await visitor.newPage()
+  await visitorPage.goto(body.share.path)
+  await expect(
+    visitorPage.getByRole("heading", { name: "holiday.jpg" })
+  ).toBeVisible()
+  await expect(
+    visitorPage.getByRole("img", { name: "holiday.jpg" })
+  ).toBeVisible()
+
+  const media = await visitor.request.get(
+    `${body.share.path.replace("/s/", "/api/shares/")}/media`
+  )
+  expect(media.ok()).toBeTruthy()
+
+  await visitorPage.goto("/files")
+  await expect(visitorPage).toHaveURL(/\/login$/)
+  await visitor.close()
+})

@@ -291,11 +291,15 @@ async function fetchB2File(auth: B2Auth, fileName: string) {
   })
 }
 
-export async function downloadB2File(fileName: string) {
-  await requireSession()
+export async function downloadB2Object(fileName: string) {
   if (!isSafeObjectKey(fileName)) {
     throw new Error("Invalid file name")
   }
 
   return requestWithB2Auth((auth) => fetchB2File(auth, fileName))
+}
+
+export async function downloadB2File(fileName: string) {
+  await requireSession()
+  return downloadB2Object(fileName)
 }

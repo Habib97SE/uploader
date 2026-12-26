@@ -113,6 +113,12 @@ Retry the file. Do not relax key checks.
 - 502: B2 download failed (token, network, B2)
 - 400: unsafe `fileName`
 
+### Share link unavailable
+
+- Public `/s/<token>` shows “This share link is no longer available” when the token is unknown, expired, or turned off.
+- Confirm the owner still has the original URL. Creating a new link does not restore an old token.
+- Media 404/502 follows the same B2 checks as preview.
+
 ### Rate limit (429)
 
 Owner locked out after 8 failures / 15 minutes / IP. Wait, or from a trusted DB session delete that IP’s `auth_attempts` rows. Investigate whether the failures were the owner or an attacker.

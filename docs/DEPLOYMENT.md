@@ -144,7 +144,7 @@ The workflow reads `VERCEL_TOKEN` from the environment, not from a `--token` fla
 2. Create an application key restricted to that bucket.
 3. Capabilities: list files, read files, write files. Large uploads need write.
 4. Optional: lifecycle rules for unfinished large files.
-5. Do not enable a public bucket URL. Previews go through `/api/files/preview`.
+5. Do not enable a public bucket URL. Owner previews go through `/api/files/preview`. Share links go through `/s/<token>` and `/api/shares/<token>/media`.
 
 If the key is not restricted to one bucket, set `BLACKBLAZE_BUCKET_ID` (and name) because authorize may not return them.
 

@@ -12,18 +12,18 @@ Phone galleries fill quickly. Cloud photo products couple storage, identity, and
 
 | ID | Objective | Success measure |
 | --- | --- | --- |
-| O1 | Keep the archive private | Unauthenticated users cannot list or preview files |
+| O1 | Keep the archive private | Unauthenticated users cannot list the gallery; a file is visible only through an owner-created share link |
 | O2 | Make backup from iPhone practical | Multi-file upload, progress, retry, wake lock during transfer |
 | O3 | Avoid routing large media through the app server | Browser uploads directly to B2 after server authorization |
 | O4 | Browse by capture date, not upload date | EXIF / media timestamps stored as `taken-at` |
 | O5 | Recover access without a password database | Passkeys plus one-time recovery codes |
-| O6 | Keep operations small | One owner, one bucket, libSQL for auth and collection membership |
+| O6 | Keep operations small | One owner, one bucket, libSQL for auth, collection membership, and share-link hashes |
 
 ## 3. Users
 
 **Primary user:** the gallery owner, typically on iPhone, also on desktop.
 
-**Out of scope users:** additional household members, public viewers, administrators of a multi-tenant service.
+**Out of scope users:** additional household members, administrators of a multi-tenant service. A person with a share link can view that one file until the link expires or is turned off.
 
 ## 4. User journeys
 
@@ -48,6 +48,7 @@ Phone galleries fill quickly. Cloud photo products couple storage, identity, and
 3. Opens the file through the authenticated preview proxy (images also show a thumbnail).
 4. Opens `/files/day/MM-DD` for that calendar day across years.
 5. Adds a photo or video to a named collection from the file menu, then opens that collection as a folder on Files.
+6. Creates a share link from the file menu, chooses an expiry, and copies the URL. Anyone with that URL can view the file until it expires.
 
 ### 4.4 Device and recovery management
 
@@ -69,7 +70,7 @@ Phone galleries fill quickly. Cloud photo products couple storage, identity, and
 | F-AUTH-6 | Owner can add and remove passkeys with a passkey approval | Must |
 | F-AUTH-7 | Owner can sign out current session or all sessions | Must |
 | F-AUTH-8 | Auth endpoints are rate-limited (8 failures per IP per 15 minutes) | Must |
-| F-AUTH-9 | Unauthenticated page requests redirect to `/login`; unauthenticated APIs return 401 | Must |
+| F-AUTH-9 | Unauthenticated page requests redirect to `/login`; unauthenticated APIs return 401, except public share pages and share media | Must |
 
 ### 5.2 Upload
 
@@ -99,14 +100,16 @@ Phone galleries fill quickly. Cloud photo products couple storage, identity, and
 | F-GAL-7 | Owner can create named collections and add gallery files to them | Must |
 | F-GAL-8 | Collections appear as folders on Files and never create B2 prefixes | Must |
 | F-GAL-9 | Owner can remove a file from a collection, rename a collection, or delete a collection without deleting media | Must |
+| F-GAL-10 | Owner can create a share link for one file with expiry of 1 day, 7 days, 30 days, 1 year, never, or a custom date and time | Must |
+| F-GAL-11 | Anyone with a valid share link can view that file without signing in; expired or turned-off links stop working | Must |
 
 ### 5.4 Explicit non-goals (current version)
 
-- Multi-user accounts, roles, or sharing links
+- Multi-user accounts or roles
+- Public CDN URLs or a public B2 bucket
 - Deleting or renaming objects from the UI
 - Search, maps, or editing
 - Background native iOS backup
-- Public CDN URLs for media
 - Server-side transcoding or thumbnail generation
 
 ## 6. Non-functional requirements
@@ -123,12 +126,12 @@ Phone galleries fill quickly. Cloud photo products couple storage, identity, and
 ## 7. Constraints
 
 - Single owner identity stored as `meta.owner_user_id`.
-- B2 is the system of record for media. The SQL database does not store file rows; it may store collection membership keys.
+- B2 is the system of record for media. The SQL database does not store file rows; it may store collection membership keys and share-link hashes.
 - WebAuthn origin and RP ID must match the deployed hostname.
 - Direct uploads require the browser to reach Backblaze hosts allowed by CSP.
 
 ## 8. Acceptance (current release)
 
-- Owner can set up, sign in, upload photos/videos, browse, preview, add a device, rotate codes, and sign out.
-- Signed-out visitors are redirected or receive 401.
+- Owner can set up, sign in, upload photos/videos, browse, preview, share a file, add a device, rotate codes, and sign out.
+- Signed-out visitors are redirected or receive 401, except when opening a valid share link.
 - Unit, component, and Playwright suites cover auth, upload authorization, listing, and error states.

@@ -1,6 +1,6 @@
 # Architecture
 
-Gallery backup is a Next.js App Router application. The browser talks to same-origin APIs for auth, upload authorization, collections, and previews. Media bytes go from the browser to Backblaze B2. Auth state and virtual collection membership live in libSQL. File metadata is not stored in SQL; listing reads B2.
+Gallery backup is a Next.js App Router application. The browser talks to same-origin APIs for auth, upload authorization, collections, share links, and previews. Media bytes go from the browser to Backblaze B2. Auth state, virtual collection membership, and share-link hashes live in libSQL. File metadata is not stored in SQL; listing reads B2.
 
 ## Context
 
@@ -15,6 +15,7 @@ Gallery backup is a Next.js App Router application. The browser talks to same-or
 ┌─────────────┐                ┌──────────────────┐
 │ Backblaze B2│                │ Turso / SQLite   │
 │  bucket     │                │ auth+collections │
+│             │                │ + share hashes   │
 └─────────────┘                └──────────────────┘
 ```
 
@@ -25,9 +26,9 @@ Gallery backup is a Next.js App Router application. The browser talks to same-or
 Next.js 16 request proxy runs before pages and APIs (except static assets). It checks for a session cookie (`gallery_session` or `__Host-gallery_session`). Missing cookie:
 
 - pages → redirect `/login`
-- `/api/*` (except `/api/auth/*`) → `401 { error: "Sign in required" }`
+- `/api/*` (except `/api/auth/*` and `/api/shares/<token>/media`) → `401 { error: "Sign in required" }`
 
-`/login` and `/api/auth/*` always pass through. The proxy does **not** validate the session in the database; it only checks cookie presence. Server components and route handlers call `getSession()` / `requireSession()` for the real check.
+`/login`, `/api/auth/*`, `/s/<token>`, and `/api/shares/<token>/media` always pass through. The proxy does **not** validate the session in the database; it only checks cookie presence. Server components and route handlers call `getSession()` / `requireSession()` for the real check.
 
 An e2e bypass (`E2E_AUTH_BYPASS=1`) is honored only when `NODE_ENV` is not production and `VERCEL` is unset.
 
@@ -39,6 +40,7 @@ An e2e bypass (`E2E_AUTH_BYPASS=1`) is honored only when `NODE_ENV` is not produ
 | `/files` | Gallery and collection folders |
 | `/files/day/[day]` | Same month-day across years (`MM-DD`) |
 | `/files/collections/[id]` | One virtual collection |
+| `/s/[token]` | Public viewer for one shared file |
 | `/login` | Setup and sign-in |
 | `/security` | Passkeys, recovery codes, sign-out |
 | `/api/auth/*` | Auth JSON APIs |
@@ -47,6 +49,9 @@ An e2e bypass (`E2E_AUTH_BYPASS=1`) is honored only when `NODE_ENV` is not produ
 | `/api/collections` | List or create collections |
 | `/api/collections/[id]` | Read, rename, or delete a collection |
 | `/api/collections/[id]/items` | Add or remove a file in a collection |
+| `/api/shares` | List or create share links |
+| `/api/shares/[id]` | Revoke a share link |
+| `/api/shares/[token]/media` | Public token-gated B2 download proxy |
 
 Authenticated pages wrap data loaders in `RequireAuth`, which redirects to `/login` if the session is invalid.
 
@@ -82,6 +87,10 @@ Server B2 helpers live in `features/upload/server/b2-direct.ts` and `lib/b2.ts`.
 ### Collections feature (`features/collections`)
 
 Collections are virtual folders. Turso stores names and B2 object keys. The Files page shows folder tiles; opening one lists member files that still exist in B2. Adding a file never creates a B2 prefix or copies the object ([ADR 0012](./adr/0012-collection-overlay.md)).
+
+### Shares feature (`features/shares`)
+
+The owner creates a capability URL for one file and chooses when it expires. Turso stores only the token hash. Visitors open `/s/<token>`; media streams through `/api/shares/<token>/media` with the server B2 key ([ADR 0013](./adr/0013-share-links.md)).
 
 ### Shared libraries (`lib/`)
 
@@ -127,6 +136,14 @@ Browser --GET /api/files/preview?fileName=...--> App --authorized GET--> B2
                                          stream body back to browser
 ```
 
+### Share view
+
+```text
+Visitor --GET /s/<token>--> App looks up token hash
+Visitor --GET /api/shares/<token>/media--> App --authorized GET--> B2
+                                         stream body back to visitor
+```
+
 ## Data ownership
 
 | Data | Store | Notes |
@@ -135,6 +152,7 @@ Browser --GET /api/files/preview?fileName=...--> App --authorized GET--> B2
 | Capture time | B2 `fileInfo.taken-at` | Milliseconds since epoch, as string |
 | Passkeys, sessions, recovery hashes, challenges, rate-limit rows | libSQL | See [Database](./DATABASE.md) |
 | Collection names and membership | libSQL | Overlay on B2 object keys; not a file catalog |
+| Share-link hashes and expiry | libSQL | Capability tokens for one B2 object key |
 | Secrets | Environment | Never written to the repo |
 
 ## Security boundaries

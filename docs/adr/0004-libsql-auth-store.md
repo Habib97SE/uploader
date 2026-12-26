@@ -1,11 +1,11 @@
 # ADR 0004: libSQL / Turso for auth state only
 
-- **Status:** Accepted (amended by [ADR 0012](./0012-collection-overlay.md))
+- **Status:** Accepted (amended by [ADR 0012](./0012-collection-overlay.md) and [ADR 0013](./0013-share-links.md))
 - **Date:** 2026-12-24
 
 ## Context
 
-Sessions, challenges, passkeys, recovery hashes, and rate-limit rows need durable shared storage. Vercel instances cannot share a local SQLite file. Media does not belong in this database. Collection membership is a later overlay in the same store ([ADR 0012](./0012-collection-overlay.md)).
+Sessions, challenges, passkeys, recovery hashes, and rate-limit rows need durable shared storage. Vercel instances cannot share a local SQLite file. Media does not belong in this database. Collection membership and share-link hashes are later overlays in the same store ([ADR 0012](./0012-collection-overlay.md), [ADR 0013](./0013-share-links.md)).
 
 ## Decision
 

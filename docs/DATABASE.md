@@ -2,7 +2,7 @@
 
 Two stores are used:
 
-1. **libSQL / SQLite (Turso)** — authentication and session state, plus virtual collection membership.
+1. **libSQL / SQLite (Turso)** — authentication and session state, plus virtual collection membership and share-link hashes.
 2. **Backblaze B2** — photo and video objects plus capture timestamps.
 
 There is no ORM and no checked-in migration folder. `getAuthDb()` runs `CREATE TABLE IF NOT EXISTS` on first use.
@@ -156,6 +156,27 @@ Primary key: `(collection_id, file_name)`. Index: `collection_items_file_name`.
 
 Reads join `file_name` to `listB2Files()`. Keys missing from B2 are hidden. Deleting a collection deletes membership rows only.
 
+## Share schema
+
+Capability URLs for one file. The raw token is never stored ([ADR 0013](./adr/0013-share-links.md)).
+
+### `file_shares`
+
+| Column | Type | Constraints |
+| --- | --- | --- |
+| `id` | TEXT | PRIMARY KEY |
+| `token_hash` | TEXT | NOT NULL UNIQUE (SHA-256 hex of the URL token) |
+| `file_name` | TEXT | NOT NULL (B2 object key) |
+| `file_id` | TEXT | nullable snapshot at create time |
+| `content_type` | TEXT | NOT NULL snapshot at create time |
+| `created_at` | INTEGER | NOT NULL |
+| `expires_at` | INTEGER | nullable (`NULL` means never) |
+| `revoked_at` | INTEGER | nullable |
+
+Index: `file_shares_file_name`.
+
+A share is usable when `revoked_at` is null and `expires_at` is null or still in the future. Turning a link off sets `revoked_at`. Expired and revoked rows stay in the table; public reads ignore them.
+
 ## Relationships
 
 There are no foreign keys. Logical relationships:
@@ -169,6 +190,7 @@ challenges          →  browser cookie, not a user row
 auth_attempts       →  client IP
 collections         →  owner (implicit)
 collection_items    →  collections.id and B2 object key (not a SQL FK)
+file_shares         →  B2 object key (not a SQL FK)
 ```
 
 SQLite PRIMARY KEY implies a unique index on each table’s key column. No other indexes are declared. For this single-owner workload that is sufficient. If `auth_attempts` grew without the TTL delete, an index on `(ip, created_at)` would be the first addition.
@@ -230,4 +252,4 @@ WAL/SHM siblings may appear next to SQLite files. `.data/` is gitignored.
 
 ## Backup implications
 
-Losing the auth database does **not** delete photos. It does destroy passkeys, sessions, recovery hashes, and collection membership. Restore procedure: [Disaster recovery](./DISASTER_RECOVERY.md).
+Losing the auth database does **not** delete photos. It does destroy passkeys, sessions, recovery hashes, collection membership, and share links. Restore procedure: [Disaster recovery](./DISASTER_RECOVERY.md).

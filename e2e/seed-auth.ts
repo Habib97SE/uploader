@@ -65,6 +65,11 @@ export async function seedLoginDatabase() {
     sql: "INSERT OR IGNORE INTO meta (key, value) VALUES (?, ?)",
     args: ["owner_user_id", "e2e-owner"],
   })
+  try {
+    await db.execute("DELETE FROM file_shares")
+  } catch {
+    // The app creates this table on first request.
+  }
   await db.execute("DELETE FROM sessions")
   await db.execute("DELETE FROM passkeys")
   await db.execute("DELETE FROM recovery_codes")

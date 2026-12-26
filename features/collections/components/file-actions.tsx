@@ -13,6 +13,7 @@ import {
 import { AddToCollectionDialog } from "@/features/collections/components/add-to-collection-dialog"
 import { collectionsFetch } from "@/features/collections/lib/client"
 import { displayFileName } from "@/features/files/lib/display"
+import { ShareLinkDialog } from "@/features/shares"
 
 type FileActionsProps = {
   fileName: string
@@ -22,7 +23,9 @@ type FileActionsProps = {
 export function FileActions({ fileName, collectionId }: FileActionsProps) {
   const router = useRouter()
   const [addOpen, setAddOpen] = useState(false)
+  const [shareOpen, setShareOpen] = useState(false)
   const [dialogKey, setDialogKey] = useState(0)
+  const [shareKey, setShareKey] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const label = displayFileName(fileName)
 
@@ -63,6 +66,15 @@ export function FileActions({ fileName, collectionId }: FileActionsProps) {
           >
             Add to collection
           </DropdownMenuItem>
+          <DropdownMenuItem
+            className="min-h-11 cursor-pointer px-2"
+            onClick={() => {
+              setShareKey((value) => value + 1)
+              setShareOpen(true)
+            }}
+          >
+            Share link
+          </DropdownMenuItem>
           {collectionId ? (
             <DropdownMenuItem
               className="min-h-11 cursor-pointer px-2"
@@ -79,10 +91,16 @@ export function FileActions({ fileName, collectionId }: FileActionsProps) {
         <p className="max-w-28 text-right text-xs text-destructive">{error}</p>
       ) : null}
       <AddToCollectionDialog
-        key={dialogKey}
+        key={`add-${dialogKey}`}
         fileName={fileName}
         open={addOpen}
         onOpenChange={setAddOpen}
+      />
+      <ShareLinkDialog
+        key={`share-${shareKey}`}
+        fileName={fileName}
+        open={shareOpen}
+        onOpenChange={setShareOpen}
       />
     </div>
   )

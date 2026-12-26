@@ -16,7 +16,7 @@ The app is a **single-owner** gallery. There are no API keys for the owner UI.
 
 Cookies are `HttpOnly`, `SameSite=Strict`, `Path=/`. Production cookies are `Secure`.
 
-`proxy.ts` rejects requests that lack a session cookie, except `/login` and `/api/auth/*`. Handlers that mutate auth or upload state also call `assertSameOrigin`: `Origin` must be present and one of the configured `WEBAUTHN_ORIGIN` values.
+`proxy.ts` rejects requests that lack a session cookie, except `/login`, `/api/auth/*`, `/s/<token>`, and `/api/shares/<token>/media`. Handlers that mutate auth, upload, collection, or share state also call `assertSameOrigin`: `Origin` must be present and one of the configured `WEBAUTHN_ORIGIN` values.
 
 Protected **non-auth** APIs also call `requireApiSession()`, which validates the session row, idle timeout (2 days), and absolute timeout (7 days).
 
@@ -362,6 +362,38 @@ Gallery pages list files on the server via `listB2Files()`; there is no public J
 
 ---
 
+## Shares APIs
+
+Creating, listing, and revoking shares require a session. Mutations also call `assertSameOrigin`. Public media uses the token in the path and does not require a session.
+
+### `GET /api/shares?fileName=<objectKey>`
+
+**200:** `{ "shares": [{ "id", "fileName", "createdAt", "expiresAt" }] }` for active links on that file. Tokens are not returned.
+
+### `POST /api/shares`
+
+Body: `{ "fileName": "<objectKey>", "preset": "1d" | "7d" | "30d" | "1y" | "never" | "custom", "expiresAt"?: <unix ms> }`  
+`expiresAt` is required when `preset` is `custom` and must be in the future, within 10 years.
+
+**201:** `{ "share": { "id", "fileName", "createdAt", "expiresAt", "path" } }`  
+`path` is `/s/<token>` and is shown once.
+
+**400** invalid expiry or file name · **404** file not in the gallery
+
+### `DELETE /api/shares/[id]`
+
+Turns the link off. **200:** `{ "ok": true }` · **404** unknown id
+
+### `GET /api/shares/[token]/media`
+
+Public. Streams the shared object with the same inline/download rules as preview.
+
+**200:** raw file body  
+**404:** unknown, expired, or revoked token (`This share link is no longer available`), or missing B2 object  
+**502:** other B2 download failure
+
+---
+
 ## Collections APIs
 
 Session required. Mutations also call `assertSameOrigin`. Collection names are trimmed, 1–60 characters, unique without regard to case. `fileName` must pass `isSafeObjectKey` and, when adding, exist in the current B2 list.
@@ -415,9 +447,10 @@ Body: `{ "fileName": "<objectKey>" }`
 | `/files` | Session | Gallery and collection folders |
 | `/files/day/[day]` | Session | `day` must be `MM-DD` |
 | `/files/collections/[id]` | Session | One virtual collection |
+| `/s/[token]` | Public token | View one shared file |
 | `/security` | Session | Devices and recovery |
 
-Unauthenticated HTML requests redirect to `/login`.
+Unauthenticated HTML requests redirect to `/login`, except `/s/[token]`.
 
 ## Client conventions
 

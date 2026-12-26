@@ -59,6 +59,7 @@ features/auth/           Login, sessions, WebAuthn, security UI
 features/upload/         Queue UI, client upload, B2 authorize/complete
 features/files/          Listing UI, date grouping, load helpers
 features/collections/    Virtual folders, membership APIs, collection UI
+features/shares/         Share links, expiry, public viewer
 lib/                     B2 account client, media detection, taken-at, shared DB
 proxy.ts                 Cookie gate
 e2e/                     Playwright + mock B2
@@ -75,7 +76,7 @@ Client Components are marked `"use client"`. Pages that need a session wrap load
 - JSON APIs return `{ error: string }` on failure.
 - Validate object keys with `isSafeObjectKey` before touching B2 downloads or completing uploads.
 - Mutating browser APIs that change auth or start uploads should call `assertSameOrigin`.
-- Do not add a SQL table for files unless ADR 0005 is revisited. Collection membership may store B2 object keys ([ADR 0012](./adr/0012-collection-overlay.md)).
+- Do not add a SQL table for files unless ADR 0005 is revisited. Collection membership may store B2 object keys ([ADR 0012](./adr/0012-collection-overlay.md)). Share links store token hashes, not file catalogs ([ADR 0013](./adr/0013-share-links.md)).
 - Do not reintroduce uploading file bodies through `/api/upload`.
 - Date display helpers belong in `features/files/lib/display.ts`.
 - Timestamp plausibility belongs in `lib/taken-at.ts`.
@@ -88,7 +89,7 @@ Naming:
 ## Adding an API route
 
 1. Add `app/api/.../route.ts`.
-2. Call `requireApiSession()` unless the route is part of `/api/auth`.
+2. Call `requireApiSession()` unless the route is part of `/api/auth` or a public share-media URL.
 3. For POST/PUT/PATCH/DELETE from the browser, call `assertSameOrigin`.
 4. Return `jsonError` / `Response.json`.
 5. Add a `route.test.ts` next to the handler.

@@ -7,6 +7,7 @@ Two independent data planes must be recovered separately:
 | Media | Backblaze B2 bucket | Photos/videos are gone unless B2 versioning/replicas exist |
 | Access | Turso / SQLite auth DB | Owner cannot sign in; media remains in B2 |
 | Collections | Same Turso / SQLite DB | Folder membership is lost; media remains in B2 |
+| Share links | Same Turso / SQLite DB | Existing share URLs stop working; media remains in B2 |
 
 The Next.js build is disposable. Rebuild from git.
 

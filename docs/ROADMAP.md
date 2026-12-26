@@ -31,8 +31,8 @@ Production deploys go through GitHub Actions, then Vercel. A failed audit or tes
 
 ## Not planned (unless the product scope changes)
 
-- Multi-user accounts and sharing links
-- Public albums and sharing links
+- Multi-user accounts
+- Public albums
 - Native iOS background backup agent
 - Replacing B2 with another object store (would be a new ADR)
 - Server-side transcoding

@@ -12,9 +12,10 @@ The product name in the UI is **Gallery backup**. The repository name is `upload
 - Stores a capture timestamp (`taken-at`) on each object so the gallery can group files by the day they were taken.
 - Lists backed-up files, shows storage stats, and surfaces “On this day” memories across years.
 - Lets the owner group photos and videos into virtual collections that appear as folders without creating B2 prefixes.
-- Proxies file previews through an authenticated API so the bucket stays private.
+- Lets the owner create a time-limited share link so someone else can view one file without signing in.
+- Proxies file previews through an authenticated API, and shared files through a token-gated API, so the bucket stays private.
 
-This is a **single-owner** application. There is no multi-user account model, sharing, or public gallery.
+This is a **single-owner** application. There is no multi-user account model. A share link reveals one file, not the gallery.
 
 ## Stack
 
@@ -156,6 +157,7 @@ features/auth/       Passkeys, sessions, recovery, login UI
 features/upload/     Direct-to-B2 upload queue and server handlers
 features/files/      Gallery listing, grouping, previews
 features/collections/ Virtual collections and membership APIs
+features/shares/      Share-link create, revoke, and public viewing
 lib/                 B2 client, media helpers, timestamps, shared DB
 e2e/                 Playwright specs and mock B2
 test/                Vitest harnesses

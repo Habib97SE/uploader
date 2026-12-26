@@ -21,7 +21,13 @@ function withPolicy(response: NextResponse, policy: string) {
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl
   const isApi = pathname.startsWith("/api/")
-  const isPublic = pathname.startsWith("/api/auth/") || pathname === "/login"
+  const isPublicSharePage = /^\/s\/[^/]+$/.test(pathname)
+  const isPublicShareMedia = /^\/api\/shares\/[^/]+\/media$/.test(pathname)
+  const isPublic =
+    pathname.startsWith("/api/auth/") ||
+    pathname === "/login" ||
+    isPublicSharePage ||
+    isPublicShareMedia
   const signedIn = isE2eAuthBypassEnabled() || hasSessionCookie(request)
 
   if (isApi) {

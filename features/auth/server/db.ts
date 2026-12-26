@@ -93,6 +93,18 @@ async function migrate(db: Client) {
       )`,
       `CREATE INDEX IF NOT EXISTS collection_items_file_name
         ON collection_items (file_name)`,
+      `CREATE TABLE IF NOT EXISTS file_shares (
+        id TEXT PRIMARY KEY,
+        token_hash TEXT NOT NULL UNIQUE,
+        file_name TEXT NOT NULL,
+        file_id TEXT,
+        content_type TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        expires_at INTEGER,
+        revoked_at INTEGER
+      )`,
+      `CREATE INDEX IF NOT EXISTS file_shares_file_name
+        ON file_shares (file_name)`,
     ],
     "write"
   )

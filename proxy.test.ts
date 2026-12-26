@@ -39,6 +39,25 @@ describe("proxy", () => {
     expect(proxy(requestFor("/api/auth/login/options")).status).toBe(200)
   })
 
+  test("lets signed-out visitors open a share page and shared media", () => {
+    expect(
+      proxy(requestFor("/s/abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG")).status
+    ).toBe(200)
+    expect(
+      proxy(
+        requestFor(
+          "/api/shares/abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG/media"
+        )
+      ).status
+    ).toBe(200)
+  })
+
+  test("still requires a session to create share links", async () => {
+    const response = proxy(requestFor("/api/shares"))
+    expect(response.status).toBe(401)
+    await expect(response.json()).resolves.toEqual({ error: "Sign in required" })
+  })
+
   test("redirects unauthenticated page requests to login", () => {
     const response = proxy(requestFor("/files"))
 

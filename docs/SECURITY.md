@@ -1,6 +1,6 @@
 # Security documentation
 
-Gallery backup is a private, single-owner archive. The security goal is: only the owner can list, upload, or preview objects in the B2 bucket, and B2 credentials never ship to anonymous clients.
+Gallery backup is a private, single-owner archive. The security goal is: only the owner can list, upload, or create share links for objects in the B2 bucket, B2 credentials never ship to anonymous clients, and a visitor can view one file only with a valid share token.
 
 ## Assets
 
@@ -13,6 +13,7 @@ Gallery backup is a private, single-owner archive. The security goal is: only th
 | Session cookies | High |
 | Passkey private keys | High (remain on the authenticator) |
 | Recovery codes | High (account takeover if unused) |
+| Share-link tokens | High (anyone with the URL can view that file until expiry or revoke) |
 | Passkey public keys, counters | Medium |
 
 ## Trust boundaries
@@ -20,7 +21,7 @@ Gallery backup is a private, single-owner archive. The security goal is: only th
 ```text
 Internet → TLS → Next.js proxy → session validation → handler
                                       ↓
-                    Turso (auth + collections)     B2 (media)
+                    Turso (auth + collections + share hashes)     B2 (media)
 Browser ── direct upload token ──► B2 upload URL (short-lived)
 ```
 
@@ -50,13 +51,16 @@ There is one principal: the owner. Any valid session may:
 - list sessions and sign them out
 - sign out
 
-There is no per-file ACL. Protecting the session is equivalent to protecting the archive.
+There is no per-file ACL for the signed-in owner. Protecting the session is equivalent to protecting the archive.
+
+The owner can mint a capability URL for one object. The raw token exists only in that URL. Turso stores a SHA-256 hash. Anyone with a valid, unexpired, unrevoked token can view that file. Listing the gallery still requires a session.
 
 Unauthenticated access:
 
-- HTML → `/login`
-- APIs except `/api/auth/*` → 401
+- HTML except `/login` and `/s/<token>` → `/login`
+- APIs except `/api/auth/*` and `/api/shares/<token>/media` → 401
 - Auth APIs remain reachable so setup and login can work
+- Unknown, expired, revoked, or malformed share tokens return the same unavailable response
 
 ## Cookie flags
 
@@ -98,7 +102,9 @@ Metadata sets `robots: noindex, nofollow`.
 - Direct upload tokens are returned only after session + origin checks. They authorize upload to B2, not download of the bucket.
 - Legacy body upload is disabled (410).
 
-Previews are `Cache-Control: private, no-store` so browsers and shared caches should not store them.
+Previews and shared media are `Cache-Control: private, no-store` so browsers and shared caches should not store them.
+
+Share media uses the same object-key and inline-type rules as previews. Creating, listing, and revoking shares requires a session; mutations also check origin.
 
 ## Data protection
 
@@ -107,6 +113,7 @@ Previews are `Cache-Control: private, no-store` so browsers and shared caches sh
 | Media | B2 bucket (private) | Enable B2 encryption / account controls as offered by Backblaze |
 | Auth DB | Turso / SQLite | Contains public keys, session hashes, recovery hashes, IPs |
 | Recovery plaintext | Owner’s offline copy only | Shown once in the UI |
+| Share tokens | Owner’s copied URL only | Database stores SHA-256 hashes |
 | Secrets | Host environment | Gitignore covers `.env*` except `.env.example` |
 
 Session IDs and recovery codes are not stored in plaintext. Passkey public keys are stored because verification requires them.
@@ -143,6 +150,7 @@ CI runs `npm audit --audit-level=high` on every pull request and `main` push. A 
 - In-memory B2 auth cache lives 12 hours per process.
 - No audit log of uploads beyond B2’s own records.
 - Single owner: compromise of any signed-in device is full compromise.
+- A forwarded share URL remains usable until it expires or the owner turns it off.
 
 ## Secure deployment checklist
 
@@ -155,7 +163,8 @@ CI runs `npm audit --audit-level=high` on every pull request and `main` push. A 
 7. Recovery codes stored offline.
 8. Second passkey on a backup device.
 9. Confirm signed-out preview returns 401.
-10. Confirm GitHub Actions secrets are set and a red CI run does not deploy.
+10. Confirm a share URL opens without a session and an expired or revoked URL does not.
+11. Confirm GitHub Actions secrets are set and a red CI run does not deploy.
 
 ## Incident contacts
 
