@@ -188,3 +188,7 @@ export function groupFilesByYear(files: StoredFile[]) {
 export function listMonthKeys(files: StoredFile[]) {
   return groupFilesByMonth(files).map((group) => group.monthKey)
 }
+
+export function listYearKeys(files: StoredFile[]) {
+  return groupFilesByYear(files).map(([year]) => year)
+}

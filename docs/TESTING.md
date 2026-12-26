@@ -40,6 +40,7 @@ Environment: jsdom. Setup: `vitest.setup.ts` (jest-dom + Testing Library cleanup
 **/*.test.ts(x)          Colocated unit / component / route tests
 e2e/*.spec.ts            Main browser suite (auth bypass on)
 e2e/auth/login.spec.ts   Real session path (bypass off)
+e2e/files-filter.spec.ts Gallery search and type/year filters
 e2e/shares.spec.ts       Owner creates a share link and opens it
 e2e/auth/shares.spec.ts  Signed-out visitor opens a share link
 e2e/files-error.spec.ts  Listing failure
@@ -53,13 +54,13 @@ playwright.auth.config.ts    Port 3101, bypass off
 playwright.error.config.ts   Port 3102, broken B2 authorize
 ```
 
-Approximate coverage today: about 70 Vitest files and 9 Playwright specs (navigation, upload, files, collections, shares, security, login, files-error). Counts change as tests are added; run the commands above rather than relying on a static number.
+Approximate coverage today: about 70 Vitest files and 10 Playwright specs (navigation, upload, files, filters, collections, shares, security, login, files-error). Counts change as tests are added; run the commands above rather than relying on a static number.
 
 ## What unit tests cover
 
 - **Auth:** config (production / Vercel rules), crypto, sessions and expiry, HTTP helpers, WebAuthn flows, rate limit, DAL, e2e bypass flags
 - **Upload:** authorize validation, simple vs large mode, complete verification, cancel, client queue concurrency, EXIF taken-at
-- **Files:** grouping, on-this-day, preview route, load error
+- **Files:** grouping, on-this-day, search and filters, preview route, load error
 - **Collections:** name rules, membership overlay, collection APIs, folder tiles, file menu
 - **Shares:** expiry presets, hashed tokens, create/revoke, public media without a session
 - **B2:** object keys, sanitization, list mapping, auth cache retry
@@ -71,7 +72,7 @@ Approximate coverage today: about 70 Vitest files and 9 Playwright specs (naviga
 
 - Browsers: Desktop Chrome, Pixel 5, iPhone 12
 - `E2E_AUTH_BYPASS=1`
-- Mock B2 serves a “today” file and `2024-06-15/1-holiday.jpg`
+- Mock B2 serves a “today” file, `2024-06-15/1-holiday.jpg`, and `2024-06-16/1-clip.mp4`
 - Upload spec mocks `/api/upload/authorize` and the fake B2 upload URL in the browser; it also asserts non-media files are rejected
 - Ignores `e2e/auth/` and `files-error.spec.ts`
 
@@ -105,10 +106,11 @@ When `CI` is set, Playwright forbids `test.only`, retries twice, and uses the Gi
 1. Signed-out `/` → `/login`.
 2. Passkey or recovery sign-in.
 3. Upload one photo; it appears on `/files`.
-4. Preview opens.
-5. Create a share link, open it signed out, then turn the link off.
-6. `/security` lists the device.
-7. Sign out; preview URL returns 401.
+4. Search by name and filter by type or year on Files.
+5. Preview opens.
+6. Create a share link, open it signed out, then turn the link off.
+7. `/security` lists the device.
+8. Sign out; preview URL returns 401.
 
 ## Gaps
 

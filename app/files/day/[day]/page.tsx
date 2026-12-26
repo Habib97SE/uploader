@@ -5,18 +5,20 @@ import { AppHeader } from "@/components/app-header"
 import { Button } from "@/components/ui/button"
 import { RequireAuth } from "@/features/auth/components/require-auth"
 import { DayBrowser, FilesSkeleton } from "@/features/files"
+import type { FileSearchParams } from "@/features/files/lib/filter"
 import { getBucketDisplayName } from "@/lib/bucket-name"
 
 type DayPageProps = {
   params: Promise<{ day: string }>
+  searchParams?: Promise<FileSearchParams>
 }
 
-async function DayPageContent({ params }: DayPageProps) {
+async function DayPageContent({ params, searchParams }: DayPageProps) {
   const { day } = await params
-  return <DayBrowser monthDay={day} />
+  return <DayBrowser monthDay={day} searchParams={searchParams} />
 }
 
-export default function DayPage({ params }: DayPageProps) {
+export default function DayPage({ params, searchParams }: DayPageProps) {
   const bucketName = getBucketDisplayName()
 
   return (
@@ -42,7 +44,7 @@ export default function DayPage({ params }: DayPageProps) {
         </div>
         <Suspense fallback={<FilesSkeleton />}>
           <RequireAuth>
-            <DayPageContent params={params} />
+            <DayPageContent params={params} searchParams={searchParams} />
           </RequireAuth>
         </Suspense>
       </main>

@@ -13,12 +13,23 @@ import { filesInCollection, getCollection } from "@/features/collections/server"
 import { CollectionError } from "@/features/collections/server/errors"
 import type { CollectionDetail } from "@/features/collections/lib/types"
 import { FileList } from "@/features/files/components/file-list"
+import { FilesFilters } from "@/features/files/components/files-filters"
 import { FilesLoadError } from "@/features/files/components/files-load-error"
+import { listYearKeys } from "@/features/files/lib/display"
+import {
+  describeFilteredFiles,
+  FILE_FILTER_EMPTY_MESSAGE,
+  filterFiles,
+  isFileFilterActive,
+  parseFileFilters,
+  type FileSearchParams,
+} from "@/features/files/lib/filter"
 import { loadFiles } from "@/features/files/lib/load-files"
 import type { StoredFile } from "@/features/files/lib/types"
 
 type CollectionBrowserProps = {
   collectionId: string
+  searchParams?: Promise<FileSearchParams> | FileSearchParams
 }
 
 async function loadCollectionView(collectionId: string): Promise<
@@ -53,6 +64,7 @@ async function loadCollectionView(collectionId: string): Promise<
 
 export async function CollectionBrowser({
   collectionId,
+  searchParams,
 }: CollectionBrowserProps) {
   await io()
   const result = await loadCollectionView(collectionId)
@@ -75,6 +87,14 @@ export async function CollectionBrowser({
   }
 
   const { collection, members } = result
+  const filters = parseFileFilters(searchParams ? await searchParams : {})
+  const visibleFiles = filterFiles(members, filters)
+  const idleDescription =
+    members.length === 0
+      ? "This collection is empty."
+      : members.length === 1
+        ? "1 photo or video in this collection."
+        : `${members.length} photos and videos in this collection.`
 
   return (
     <Card>
@@ -83,11 +103,12 @@ export async function CollectionBrowser({
           <div className="min-w-0">
             <CardTitle className="truncate">{collection.name}</CardTitle>
             <CardDescription>
-              {members.length === 0
-                ? "This collection is empty."
-                : members.length === 1
-                  ? "1 photo or video in this collection."
-                  : `${members.length} photos and videos in this collection.`}
+              {describeFilteredFiles(
+                visibleFiles.length,
+                members.length,
+                filters,
+                idleDescription
+              )}
             </CardDescription>
           </div>
           <CollectionManageMenu
@@ -96,12 +117,19 @@ export async function CollectionBrowser({
           />
         </div>
       </CardHeader>
-      <CardContent>
+      <CardContent className="space-y-4">
+        {members.length > 0 ? (
+          <FilesFilters filters={filters} years={listYearKeys(members)} />
+        ) : null}
         <FileList
-          files={members}
+          files={visibleFiles}
           grouping="date"
           collectionId={collection.id}
-          emptyMessage="This collection is empty. Add photos or videos from the Files page."
+          emptyMessage={
+            isFileFilterActive(filters)
+              ? FILE_FILTER_EMPTY_MESSAGE
+              : "This collection is empty. Add photos or videos from the Files page."
+          }
         />
       </CardContent>
     </Card>

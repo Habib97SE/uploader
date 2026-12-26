@@ -12,7 +12,8 @@ vi.mock("next/cache", () => ({
 }))
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
+  useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }),
+  usePathname: () => "/files/collections/col_12345678",
 }))
 
 vi.mock("@/features/files/server", () => ({
@@ -64,6 +65,42 @@ describe("CollectionBrowser", () => {
     expect(screen.getByText("holiday.jpg")).toBeInTheDocument()
     expect(
       screen.getByRole("button", { name: "Manage Trip" })
+    ).toBeInTheDocument()
+    expect(screen.getByRole("search")).toBeInTheDocument()
+  })
+
+  test("filters collection files by type", async () => {
+    const video: StoredFile = {
+      ...photo,
+      fileId: "clip",
+      fileName: "2024-06-16/1-clip.mp4",
+      contentType: "video/mp4",
+    }
+    listB2Files.mockResolvedValue([photo, video])
+    getCollection.mockResolvedValue({
+      id: "col_12345678",
+      name: "Trip",
+      itemCount: 2,
+      coverFileName: photo.fileName,
+      createdAt: 1,
+      updatedAt: 1,
+      fileNames: [photo.fileName, video.fileName],
+    })
+
+    const { CollectionBrowser } = await import(
+      "@/features/collections/components/collection-browser"
+    )
+    render(
+      await CollectionBrowser({
+        collectionId: "col_12345678",
+        searchParams: Promise.resolve({ type: "video" }),
+      })
+    )
+
+    expect(screen.getByText("clip.mp4")).toBeInTheDocument()
+    expect(screen.queryByText("holiday.jpg")).not.toBeInTheDocument()
+    expect(
+      screen.getByText("Showing 1 of 2 photos and videos.")
     ).toBeInTheDocument()
   })
 

@@ -13,6 +13,8 @@ export const MOCK_B2_URL = `http://127.0.0.1:${MOCK_B2_PORT}`
 export const E2E_RECOVERY_CODE = "ABCD-EFGH-JK23"
 export const HOLIDAY_FILE = "2024-06-15/1-holiday.jpg"
 export const HOLIDAY_NAME = "holiday.jpg"
+export const CLIP_FILE = "2024-06-16/1-clip.mp4"
+export const CLIP_NAME = "clip.mp4"
 
 export function todayStamp(date = new Date()) {
   const year = date.getFullYear()

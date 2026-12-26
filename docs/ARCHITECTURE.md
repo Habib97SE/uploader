@@ -37,9 +37,9 @@ An e2e bypass (`E2E_AUTH_BYPASS=1`) is honored only when `NODE_ENV` is not produ
 | Route | Role |
 | --- | --- |
 | `/` | Upload dashboard |
-| `/files` | Gallery and collection folders |
-| `/files/day/[day]` | Same month-day across years (`MM-DD`) |
-| `/files/collections/[id]` | One virtual collection |
+| `/files` | Gallery and collection folders; optional `q`, `type`, `year` filters |
+| `/files/day/[day]` | Same month-day across years (`MM-DD`); same filters |
+| `/files/collections/[id]` | One virtual collection; same filters |
 | `/s/[token]` | Public viewer for one shared file |
 | `/login` | Setup and sign-in |
 | `/security` | Passkeys, recovery codes, sign-out |
@@ -82,7 +82,7 @@ Server B2 helpers live in `features/upload/server/b2-direct.ts` and `lib/b2.ts`.
 
 ### Files feature (`features/files`)
 
-`listB2Files` pages `b2_list_file_names` (1000 per page), maps `fileInfo["taken-at"]`, and sorts newest capture first. Display helpers group by local date. Previews never expose B2 credentials; the route downloads with the account token and streams the body with `Cache-Control: private, no-store`.
+`listB2Files` pages `b2_list_file_names` (1000 per page), maps `fileInfo["taken-at"]`, and sorts newest capture first. Display helpers group by local date. Gallery search and filters (`q`, `type`, `year`) run on that in-memory listing; they do not add a SQL file catalog. Stats, “On this day”, and collection tiles stay on the full archive so overview cards do not change while the file list is filtered. Previews never expose B2 credentials; the route downloads with the account token and streams the body with `Cache-Control: private, no-store`.
 
 ### Collections feature (`features/collections`)
 

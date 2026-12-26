@@ -57,7 +57,7 @@ app/                     Routes only: pages and route handlers
 components/              Shared chrome and shadcn primitives
 features/auth/           Login, sessions, WebAuthn, security UI
 features/upload/         Queue UI, client upload, B2 authorize/complete
-features/files/          Listing UI, date grouping, load helpers
+features/files/          Listing UI, date grouping, search and filters, load helpers
 features/collections/    Virtual folders, membership APIs, collection UI
 features/shares/         Share links, expiry, public viewer
 lib/                     B2 account client, media detection, taken-at, shared DB
@@ -78,7 +78,7 @@ Client Components are marked `"use client"`. Pages that need a session wrap load
 - Mutating browser APIs that change auth or start uploads should call `assertSameOrigin`.
 - Do not add a SQL table for files unless ADR 0005 is revisited. Collection membership may store B2 object keys ([ADR 0012](./adr/0012-collection-overlay.md)). Share links store token hashes, not file catalogs ([ADR 0013](./adr/0013-share-links.md)).
 - Do not reintroduce uploading file bodies through `/api/upload`.
-- Date display helpers belong in `features/files/lib/display.ts`.
+- Date display helpers belong in `features/files/lib/display.ts`. Gallery name, type, and year filters belong in `features/files/lib/filter.ts` and stay URL-driven.
 - Timestamp plausibility belongs in `lib/taken-at.ts`.
 
 Naming:

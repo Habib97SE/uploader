@@ -24,6 +24,7 @@ Format: newest first. Dates are commit dates from the repository history.
 
 ### Added
 
+- Search and filter the gallery by name, type (photos or videos), and capture year. The same controls apply on Files, day pages, and collection pages. Filters stay in the URL (`q`, `type`, `year`) and run against the B2 listing; there is still no SQL file catalog.
 - Share links: the file menu opens a modal to choose an expiry (1 day, 7 days, 30 days, 1 year, never, or a custom date and time). Anyone with the URL can view that file until it expires or the owner turns the link off. The bucket stays private.
 - Virtual collections: folder tiles on Files, a per-file menu to add media, and a collection page to view, rename, or delete a list without moving objects in B2.
 - Remove a passkey from the Security page.

@@ -358,7 +358,7 @@ Headers: upstream `Content-Type` with `Content-Disposition: inline` for allowlis
 **502:** other B2 download failure  
 **500:** unexpected error message
 
-Gallery pages list files on the server via `listB2Files()`; there is no public JSON list endpoint.
+Gallery pages list files on the server via `listB2Files()`; there is no public JSON list endpoint. Files, day, and collection pages accept optional query params `q` (name), `type` (`photo` or `video`), and `year` (four-digit capture year). Filtering happens in the page, not through a list API.
 
 ---
 
@@ -451,9 +451,9 @@ Body: `{ "fileName": "<objectKey>" }`
 | --- | --- | --- |
 | `/login` | Public | Setup or sign-in UI |
 | `/` | Session | Upload |
-| `/files` | Session | Gallery and collection folders |
-| `/files/day/[day]` | Session | `day` must be `MM-DD` |
-| `/files/collections/[id]` | Session | One virtual collection |
+| `/files` | Session | Gallery and collection folders; optional `q`, `type`, `year` |
+| `/files/day/[day]` | Session | `day` must be `MM-DD`; same filters |
+| `/files/collections/[id]` | Session | One virtual collection; same filters |
 | `/s/[token]` | Public token | View one shared file |
 | `/security` | Session | Devices and recovery |
 

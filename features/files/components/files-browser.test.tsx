@@ -10,7 +10,8 @@ vi.mock("next/cache", () => ({
 }))
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
+  useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }),
+  usePathname: () => "/files",
 }))
 
 vi.mock("@/features/files/server", () => ({
@@ -47,6 +48,33 @@ describe("FilesBrowser", () => {
     expect(screen.getByText("Collections")).toBeInTheDocument()
     expect(screen.getByText("holiday.jpg")).toBeInTheDocument()
     expect(screen.getByText("Files")).toBeInTheDocument()
+    expect(screen.getByRole("search")).toBeInTheDocument()
+  })
+
+  test("filters the gallery by name", async () => {
+    listB2Files.mockResolvedValue([
+      photo,
+      {
+        ...photo,
+        fileId: "today",
+        fileName: "2026-12-26/1-today.jpg",
+      },
+    ])
+    const { FilesBrowser } = await import(
+      "@/features/files/components/files-browser"
+    )
+
+    render(
+      await FilesBrowser({
+        searchParams: Promise.resolve({ q: "holiday" }),
+      })
+    )
+
+    expect(screen.getByText("holiday.jpg")).toBeInTheDocument()
+    expect(screen.queryByText("today.jpg")).not.toBeInTheDocument()
+    expect(
+      screen.getByText("Showing 1 of 2 photos and videos.")
+    ).toBeInTheDocument()
   })
 
   test("shows an error when listing files fails", async () => {

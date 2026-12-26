@@ -10,7 +10,7 @@ The product name in the UI is **Gallery backup**. The repository name is `upload
 - Accepts photos and videos only, including multiple files, drag and drop, and paste.
 - Uploads files **directly from the browser to Backblaze B2**. The Next.js server authorizes each upload; it does not proxy file bytes.
 - Stores a capture timestamp (`taken-at`) on each object so the gallery can group files by the day they were taken.
-- Lists backed-up files, shows storage stats, and surfaces “On this day” memories across years.
+- Lists backed-up files, shows storage stats, and surfaces “On this day” memories across years. The owner can search by name and filter by type and year.
 - Lets the owner group photos and videos into virtual collections that appear as folders without creating B2 prefixes.
 - Lets the owner create a share link so someone else can view one file without signing in. Expiry can be 1 day, 7 days, 30 days, 1 year, never, or a custom date and time.
 - Proxies file previews through an authenticated API, and shared files through a token-gated API, so the bucket stays private.
@@ -155,7 +155,7 @@ app/                 App Router pages and HTTP route handlers
 components/          Shared UI (header, mobile bar, shadcn primitives)
 features/auth/       Passkeys, sessions, recovery, login UI
 features/upload/     Direct-to-B2 upload queue and server handlers
-features/files/      Gallery listing, grouping, previews
+features/files/      Gallery listing, grouping, search and filters, previews
 features/collections/ Virtual collections and membership APIs
 features/shares/      Share-link create, revoke, and public viewing
 lib/                 B2 client, media helpers, timestamps, shared DB

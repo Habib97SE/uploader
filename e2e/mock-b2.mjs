@@ -41,6 +41,17 @@ const FILES = [
       "taken-at": String(new Date(2024, 5, 15, 9, 30, 0).getTime()),
     },
   },
+  {
+    fileId: "clip-1",
+    fileName: "2024-06-16/1-clip.mp4",
+    contentType: "video/mp4",
+    contentLength: JPEG.length,
+    uploadTimestamp: Date.UTC(2024, 5, 16, 18, 0, 0),
+    action: "upload",
+    fileInfo: {
+      "taken-at": String(new Date(2024, 5, 16, 17, 0, 0).getTime()),
+    },
+  },
 ]
 
 function json(response, status, body) {

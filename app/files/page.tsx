@@ -6,9 +6,14 @@ import { MobileActionBar } from "@/components/mobile-action-bar"
 import { Button } from "@/components/ui/button"
 import { RequireAuth } from "@/features/auth/components/require-auth"
 import { FilesBrowser, FilesSkeleton } from "@/features/files"
+import type { FileSearchParams } from "@/features/files/lib/filter"
 import { getBucketDisplayName } from "@/lib/bucket-name"
 
-export default function FilesPage() {
+type FilesPageProps = {
+  searchParams?: Promise<FileSearchParams>
+}
+
+export default function FilesPage({ searchParams }: FilesPageProps = {}) {
   const bucketName = getBucketDisplayName()
 
   return (
@@ -24,7 +29,7 @@ export default function FilesPage() {
         </p>
         <Suspense fallback={<FilesSkeleton />}>
           <RequireAuth>
-            <FilesBrowser />
+            <FilesBrowser searchParams={searchParams} />
           </RequireAuth>
         </Suspense>
       </main>

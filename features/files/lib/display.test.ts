@@ -22,6 +22,7 @@ import {
   isValidMonthDay,
   isVideoContent,
   listMonthKeys,
+  listYearKeys,
   monthDayKey,
   previewUrl,
   summarizeFiles,
@@ -219,6 +220,7 @@ describe("grouping", () => {
     ])
     expect(months[0]?.days[0]?.[0]).toBe("2024-06-15")
     expect(listMonthKeys([older, newer])).toEqual(["2024-06", "2023-01"])
+    expect(listYearKeys([older, newer])).toEqual(["2024", "2023"])
   })
 
   test("groups by year, newest first", () => {

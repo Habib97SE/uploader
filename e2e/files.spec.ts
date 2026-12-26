@@ -11,11 +11,18 @@ test("lists mocked files and on-this-day memories", async ({ page }) => {
   await expect(main.getByRole("link", { name: /holiday\.jpg/ })).toBeVisible()
   await expect(main.getByRole("link", { name: /today\.jpg/ })).toBeVisible()
   await expect(main.getByText("On this day")).toBeVisible()
+  const onThisDayCount =
+    today.monthDay === "06-15" || today.monthDay === "06-16" ? 2 : 1
   await expect(
-    main.getByText(`1 photo or video from ${new Intl.DateTimeFormat("en", {
-      month: "long",
-      day: "numeric",
-    }).format(new Date(2024, Number(today.month) - 1, Number(today.day)))}.`)
+    main.getByText(
+      `${onThisDayCount} ${onThisDayCount === 1 ? "photo or video" : "photos and videos"} from ${new Intl.DateTimeFormat(
+        "en",
+        {
+          month: "long",
+          day: "numeric",
+        }
+      ).format(new Date(2024, Number(today.month) - 1, Number(today.day)))}.`
+    )
   ).toBeVisible()
 })
 

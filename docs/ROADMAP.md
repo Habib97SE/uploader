@@ -23,7 +23,6 @@ Production deploys go through GitHub Actions, then Vercel. A failed audit or tes
 
 | Item | Why |
 | --- | --- |
-| Search and filter (type, year, name) | Listing is browse-only |
 | Download original | Preview is inline only |
 | Upload from desktop folders with clearer HEIC handling | iPhone-first, desktop secondary |
 | Time zone setting for day grouping | Grouping uses runtime local time |

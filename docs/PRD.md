@@ -44,7 +44,7 @@ Phone galleries fill quickly. Cloud photo products couple storage, identity, and
 ### 4.3 Browse
 
 1. Owner opens Files.
-2. Sees counts, “On this day”, collection folders, and files grouped by capture day.
+2. Sees counts, “On this day”, collection folders, and files grouped by capture day. Can search by name and filter by type and year.
 3. Opens the file through the authenticated preview proxy (images also show a thumbnail).
 4. Opens `/files/day/MM-DD` for that calendar day across years.
 5. Adds a photo or video to a named collection from the file menu, then opens that collection as a folder on Files.
@@ -102,13 +102,14 @@ Phone galleries fill quickly. Cloud photo products couple storage, identity, and
 | F-GAL-9 | Owner can remove a file from a collection, rename a collection, or delete a collection without deleting media | Must |
 | F-GAL-10 | Owner can create a share link for one file with expiry of 1 day, 7 days, 30 days, 1 year, never, or a custom date and time | Must |
 | F-GAL-11 | Anyone with a valid share link can view that file without signing in; expired or turned-off links stop working | Must |
+| F-GAL-12 | Owner can search the gallery by file name and filter by type (photos or videos) and capture year | Must |
 
 ### 5.4 Explicit non-goals (current version)
 
 - Multi-user accounts or roles
 - Public CDN URLs or a public B2 bucket
 - Deleting or renaming objects from the UI
-- Search, maps, or editing
+- Maps or editing
 - Background native iOS backup
 - Server-side transcoding or thumbnail generation
 
@@ -132,6 +133,6 @@ Phone galleries fill quickly. Cloud photo products couple storage, identity, and
 
 ## 8. Acceptance (current release)
 
-- Owner can set up, sign in, upload photos/videos, browse, preview, share a file, add a device, rotate codes, and sign out.
+- Owner can set up, sign in, upload photos/videos, browse, search and filter, preview, share a file, add a device, rotate codes, and sign out.
 - Signed-out visitors are redirected or receive 401, except when opening a valid share link.
-- Unit, component, and Playwright suites cover auth, upload authorization, listing, collections, share links, and error states.
+- Unit, component, and Playwright suites cover auth, upload authorization, listing, search and filters, collections, share links, and error states.
