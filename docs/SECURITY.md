@@ -46,6 +46,8 @@ There is one principal: the owner. Any valid session may:
 
 - list and preview all objects in the configured bucket
 - authorize uploads
+- create, list, and turn off share links
+- create and manage collections
 - add and remove passkeys (passkey approval)
 - rotate recovery codes (passkey approval)
 - list sessions and sign them out
@@ -72,7 +74,7 @@ Unauthenticated access:
 | Path | `/` | `/` |
 | Name prefix | none | `__Host-` |
 
-`SameSite=Strict` plus origin checks reduce CSRF. Mutating auth and upload handlers call `assertSameOrigin` and require a configured `Origin`.
+`SameSite=Strict` plus origin checks reduce CSRF. Mutating auth, upload, collection, and share handlers call `assertSameOrigin` and require a configured `Origin`.
 
 ## Transport and browser policy
 
@@ -111,7 +113,7 @@ Share media uses the same object-key and inline-type rules as previews. Creating
 | Data | At rest | Notes |
 | --- | --- | --- |
 | Media | B2 bucket (private) | Enable B2 encryption / account controls as offered by Backblaze |
-| Auth DB | Turso / SQLite | Contains public keys, session hashes, recovery hashes, IPs |
+| Auth DB | Turso / SQLite | Contains public keys, session hashes, recovery hashes, IPs, collection membership, and share-token hashes |
 | Recovery plaintext | Owner’s offline copy only | Shown once in the UI |
 | Share tokens | Owner’s copied URL only | Database stores SHA-256 hashes |
 | Secrets | Host environment | Gitignore covers `.env*` except `.env.example` |
@@ -131,7 +133,7 @@ This is not a WAF. Pair with platform DDoS protection if the hostname is public.
 ## Secret handling
 
 - `.env`, `.env.production`, and other `.env*` files are gitignored; `.env.example` is tracked and empty of secrets.
-- Do not log B2 upload tokens, cookies, or recovery codes.
+- Do not log B2 upload tokens, cookies, recovery codes, or share-link tokens.
 - Use different auth secrets and a different B2 key for development and production. Keep local env files at mode `600`.
 - In CI, only the `vercel pull` and `vercel deploy` steps receive `VERCEL_TOKEN`; the build step does not.
 - Bucket key name in `.env.example` is unused; the secret that matters is `BLACKBLAZE_BUCKET_APPLICATION_KEY`.

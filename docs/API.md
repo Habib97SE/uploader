@@ -368,7 +368,11 @@ Creating, listing, and revoking shares require a session. Mutations also call `a
 
 ### `GET /api/shares?fileName=<objectKey>`
 
-**200:** `{ "shares": [{ "id", "fileName", "createdAt", "expiresAt" }] }` for active links on that file. Tokens are not returned.
+Session required. `fileName` must pass `isSafeObjectKey`.
+
+**200:** `{ "shares": [{ "id", "fileName", "createdAt", "expiresAt" }] }` for active links on that file. Tokens are not returned.  
+**400:** missing or unsafe name (`Missing file name`)  
+**401:** not signed in
 
 ### `POST /api/shares`
 
@@ -378,19 +382,22 @@ Body: `{ "fileName": "<objectKey>", "preset": "1d" | "7d" | "30d" | "1y" | "neve
 **201:** `{ "share": { "id", "fileName", "createdAt", "expiresAt", "path" } }`  
 `path` is `/s/<token>` and is shown once.
 
-**400** invalid expiry or file name · **404** file not in the gallery
+**400** invalid expiry or file name · **401** not signed in · **403** invalid origin · **404** file not in the gallery
 
 ### `DELETE /api/shares/[id]`
 
-Turns the link off. **200:** `{ "ok": true }` · **404** unknown id
+Turns the link off. **200:** `{ "ok": true }` · **401** not signed in · **403** invalid origin · **404** unknown id
 
 ### `GET /api/shares/[token]/media`
 
 Public. Streams the shared object with the same inline/download rules as preview.
 
 **200:** raw file body  
+Headers: same inline/download and `Cache-Control: private, no-store` rules as preview.
+
 **404:** unknown, expired, or revoked token (`This share link is no longer available`), or missing B2 object  
-**502:** other B2 download failure
+**502:** other B2 download failure  
+**500:** unexpected error
 
 ---
 

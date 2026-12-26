@@ -6,7 +6,7 @@ Planned work after the current v0.1.0 gallery. Order is priority, not a calendar
 
 | Item | Why |
 | --- | --- |
-| Turso backup schedule | Auth DB is not backed up by the app |
+| Turso backup schedule | Auth DB is not backed up by the app; losing it also drops collections and share links |
 | B2 versioning or replica | Media DR depends on B2 configuration |
 
 Production deploys go through GitHub Actions, then Vercel. A failed audit or test blocks the release.

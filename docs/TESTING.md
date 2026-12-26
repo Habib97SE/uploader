@@ -40,6 +40,8 @@ Environment: jsdom. Setup: `vitest.setup.ts` (jest-dom + Testing Library cleanup
 **/*.test.ts(x)          Colocated unit / component / route tests
 e2e/*.spec.ts            Main browser suite (auth bypass on)
 e2e/auth/login.spec.ts   Real session path (bypass off)
+e2e/shares.spec.ts       Owner creates a share link and opens it
+e2e/auth/shares.spec.ts  Signed-out visitor opens a share link
 e2e/files-error.spec.ts  Listing failure
 e2e/mock-b2.mjs          Fake authorize, list, download
 e2e/seed-auth.ts         Seeds login DB with a passkey + recovery code
@@ -51,7 +53,7 @@ playwright.auth.config.ts    Port 3101, bypass off
 playwright.error.config.ts   Port 3102, broken B2 authorize
 ```
 
-Approximate coverage today: about 60 Vitest files and 6 Playwright specs (navigation, upload, files, security, login, files-error). Counts change as tests are added; run the commands above rather than relying on a static number.
+Approximate coverage today: about 70 Vitest files and 9 Playwright specs (navigation, upload, files, collections, shares, security, login, files-error). Counts change as tests are added; run the commands above rather than relying on a static number.
 
 ## What unit tests cover
 
@@ -104,8 +106,9 @@ When `CI` is set, Playwright forbids `test.only`, retries twice, and uses the Gi
 2. Passkey or recovery sign-in.
 3. Upload one photo; it appears on `/files`.
 4. Preview opens.
-5. `/security` lists the device.
-6. Sign out; preview URL returns 401.
+5. Create a share link, open it signed out, then turn the link off.
+6. `/security` lists the device.
+7. Sign out; preview URL returns 401.
 
 ## Gaps
 

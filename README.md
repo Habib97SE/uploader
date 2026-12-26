@@ -1,6 +1,6 @@
 # Gallery backup
 
-Private web app for backing up iPhone photos and videos to Backblaze B2 and browsing them by the day they were taken.
+Private web app for backing up iPhone photos and videos to Backblaze B2, browsing them by the day they were taken, and sharing one file through a capability URL.
 
 **Documentation:** [docs/README.md](./docs/README.md)
 

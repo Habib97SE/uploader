@@ -57,7 +57,7 @@ cp .data/auth.sqlite ".data/auth-backup-$(date +%Y%m%d).sqlite"
 
 Copy WAL files too if the process is running, or stop the app first.
 
-Auth dumps contain passkey public keys, session hashes, recovery hashes, IPs, and collection membership. Treat them as secrets.
+Auth dumps contain passkey public keys, session hashes, recovery hashes, IPs, collection membership, and share-token hashes. Treat them as secrets.
 
 ### 3. Configuration and secrets
 
@@ -100,7 +100,7 @@ Symptoms: setup/login/status fail; B2 console still shows files.
 2. Point the app at an **empty** Turso database (schema recreates on boot).
 3. Set a new `AUTH_SETUP_SECRET`. Keep B2 credentials unchanged.
 4. Open `/login`, complete setup, save new recovery codes, add devices.
-5. Confirm files still list. Media was never in the auth DB.
+5. Confirm files still list. Media was never in the auth DB. Collections and share links from the lost database will not return unless a backup is restored.
 
 Anyone who can reach `/login` during this window could try to claim the empty gallery if they learn the setup secret. Use a fresh secret and complete setup immediately.
 

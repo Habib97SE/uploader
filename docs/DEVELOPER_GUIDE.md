@@ -67,7 +67,7 @@ test/                    Auth env harness, cookie jar, EXIF fixtures
 docs/                    This documentation set
 ```
 
-Client Components are marked `"use client"`. Pages that need a session wrap loaders in `RequireAuth`.
+Client Components are marked `"use client"`. Pages that need a session wrap loaders in `RequireAuth`. The public share page `/s/[token]` does not.
 
 ## Coding conventions
 

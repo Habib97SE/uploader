@@ -20,7 +20,7 @@ There is no dedicated health endpoint. `/api/auth/status` is the lightest applic
 
 | Level | Examples |
 | --- | --- |
-| SEV1 | Gallery publicly readable; B2 key leaked; auth DB destroyed with no backup |
+| SEV1 | Gallery publicly readable; B2 key leaked; auth DB destroyed with no backup; a leaked never-expiring share URL for sensitive media |
 | SEV2 | Cannot sign in; cannot list or upload; Turso down |
 | SEV3 | Previews slow; single upload failures; rate limit lockout of the owner |
 | SEV4 | Cosmetic UI; one failed thumbnail |

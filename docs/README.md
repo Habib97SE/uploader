@@ -12,7 +12,7 @@ The product name in the UI is **Gallery backup**. The repository name is `upload
 - Stores a capture timestamp (`taken-at`) on each object so the gallery can group files by the day they were taken.
 - Lists backed-up files, shows storage stats, and surfaces “On this day” memories across years.
 - Lets the owner group photos and videos into virtual collections that appear as folders without creating B2 prefixes.
-- Lets the owner create a time-limited share link so someone else can view one file without signing in.
+- Lets the owner create a share link so someone else can view one file without signing in. Expiry can be 1 day, 7 days, 30 days, 1 year, never, or a custom date and time.
 - Proxies file previews through an authenticated API, and shared files through a token-gated API, so the bucket stays private.
 
 This is a **single-owner** application. There is no multi-user account model. A share link reveals one file, not the gallery.
@@ -81,9 +81,9 @@ Use a different value for `AUTH_SETUP_SECRET` and `AUTH_SESSION_SECRET`.
 
 The browser Content-Security-Policy allows `connect-src` to `https://*.backblaze.com` and `https://*.backblazeb2.com` so direct uploads can reach B2.
 
-### Local auth database
+### Local database
 
-In development, if `TURSO_DATABASE_URL` is unset, the app uses `file:.data/auth.sqlite`. The `.data/` directory is created automatically and is gitignored. Schema is applied on first connection (`CREATE TABLE IF NOT EXISTS`).
+In development, if `TURSO_DATABASE_URL` is unset, the app uses `file:.data/auth.sqlite`. That SQLite file stores auth state, collection membership, and share-link hashes. The `.data/` directory is created automatically and is gitignored. Schema is applied on first connection (`CREATE TABLE IF NOT EXISTS`).
 
 ## Run locally
 
@@ -99,7 +99,7 @@ First visit:
 2. Enter `AUTH_SETUP_SECRET`.
 3. Create a passkey.
 4. Save the eight recovery codes offline.
-5. Upload from `/`, browse `/files`, manage devices on `/security`.
+5. Upload from `/`, browse `/files`, create a share link from a file menu, and manage devices on `/security`.
 
 ## Scripts
 

@@ -48,7 +48,7 @@ Phone galleries fill quickly. Cloud photo products couple storage, identity, and
 3. Opens the file through the authenticated preview proxy (images also show a thumbnail).
 4. Opens `/files/day/MM-DD` for that calendar day across years.
 5. Adds a photo or video to a named collection from the file menu, then opens that collection as a folder on Files.
-6. Creates a share link from the file menu, chooses an expiry, and copies the URL. Anyone with that URL can view the file until it expires.
+6. Creates a share link from the file menu, chooses an expiry, and copies the URL. Anyone with that URL can view the file until it expires or the owner turns the link off.
 
 ### 4.4 Device and recovery management
 
@@ -134,4 +134,4 @@ Phone galleries fill quickly. Cloud photo products couple storage, identity, and
 
 - Owner can set up, sign in, upload photos/videos, browse, preview, share a file, add a device, rotate codes, and sign out.
 - Signed-out visitors are redirected or receive 401, except when opening a valid share link.
-- Unit, component, and Playwright suites cover auth, upload authorization, listing, and error states.
+- Unit, component, and Playwright suites cover auth, upload authorization, listing, collections, share links, and error states.

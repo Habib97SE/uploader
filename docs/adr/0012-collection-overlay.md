@@ -21,7 +21,7 @@ SQL still does not store a full file table, thumbnails, or capture times.
 
 ## Consequences
 
-- Turso is no longer auth-only. Losing the database loses passkeys **and** collection membership; media in B2 remains.
+- Turso is no longer auth-only. Losing the database loses passkeys, collection membership, and share links ([ADR 0013](./0013-share-links.md)); media in B2 remains.
 - Collection reads still depend on a full B2 list until pagination exists.
 - Console deletes leave orphan membership rows until the next list hides them.
 - ADR 0004 and ADR 0005 remain in force for auth durability and B2 as the source of truth for files.

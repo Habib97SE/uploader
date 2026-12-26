@@ -154,9 +154,10 @@ If the key is not restricted to one bucket, set `BLACKBLAZE_BUCKET_ID` (and name
 2. Complete passkey setup and store recovery codes offline.
 3. Upload a small JPEG and confirm it appears under Files.
 4. Confirm a signed-out request to `/` redirects to `/login`.
-5. Confirm `POST /api/upload` returns 410.
-6. Confirm security headers on the production response (`Content-Security-Policy`, `Strict-Transport-Security`).
-7. Confirm a failing CI run does not create a new production deployment.
+5. Create a share link and confirm a signed-out browser can open `/s/<token>`.
+6. Confirm `POST /api/upload` returns 410.
+7. Confirm security headers on the production response (`Content-Security-Policy`, `Strict-Transport-Security`).
+8. Confirm a failing CI run does not create a new production deployment.
 
 ## Rollback
 

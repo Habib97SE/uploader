@@ -7,7 +7,7 @@ Gallery backup is a Next.js App Router application. The browser talks to same-or
 ```text
 ┌─────────────┐     HTTPS      ┌──────────────────┐
 │   Browser   │───────────────▶│  Next.js app     │
-│  (owner)    │◀───────────────│  pages + APIs    │
+│ owner/guest │◀───────────────│  pages + APIs    │
 └──────┬──────┘                └────────┬─────────┘
        │                                │
        │ direct upload                  │ libSQL
@@ -25,7 +25,7 @@ Gallery backup is a Next.js App Router application. The browser talks to same-or
 
 Next.js 16 request proxy runs before pages and APIs (except static assets). It checks for a session cookie (`gallery_session` or `__Host-gallery_session`). Missing cookie:
 
-- pages → redirect `/login`
+- pages except `/login` and `/s/<token>` → redirect `/login`
 - `/api/*` (except `/api/auth/*` and `/api/shares/<token>/media`) → `401 { error: "Sign in required" }`
 
 `/login`, `/api/auth/*`, `/s/<token>`, and `/api/shares/<token>/media` always pass through. The proxy does **not** validate the session in the database; it only checks cookie presence. Server components and route handlers call `getSession()` / `requireSession()` for the real check.
@@ -157,12 +157,13 @@ Visitor --GET /api/shares/<token>/media--> App --authorized GET--> B2
 
 ## Security boundaries
 
-1. Proxy cookie gate
-2. Server session validation
-3. Same-origin checks on mutating auth and upload APIs
-4. Object-key allowlist on preview and complete
-5. CSP restricting where the browser may upload
-6. Private B2 bucket; downloads use the server application key
+1. Proxy cookie gate, with public share pages and share media as the exception
+2. Server session validation for owner pages and owner APIs
+3. Share-token hash lookup for `/s/<token>` and `/api/shares/<token>/media`
+4. Same-origin checks on mutating auth, upload, collection, and share APIs
+5. Object-key allowlist on preview, share create, and complete
+6. CSP restricting where the browser may upload
+7. Private B2 bucket; downloads use the server application key
 
 Details: [Security](./SECURITY.md).
 
@@ -171,7 +172,7 @@ Details: [Security](./SECURITY.md).
 - Production runs on Vercel. GitHub Actions is the deploy gate. Local development uses `next dev`.
 - In-memory B2 auth cache is per process; a 401 from B2 clears it.
 - SQLite file mode is for local and tests only.
-- Horizontal scale requires a shared Turso database so sessions and challenges work on every instance.
+- Horizontal scale requires a shared Turso database so sessions, challenges, collections, and share hashes work on every instance.
 
 ## Related documents
 

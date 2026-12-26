@@ -20,6 +20,7 @@ Format: newest first. Dates are commit dates from the repository history.
 - Auth routes no longer return internal error messages.
 - The bucket name is not sent before the session is checked.
 - The CI build step no longer receives `VERCEL_TOKEN`.
+- Share-link tokens are stored only as SHA-256 hashes. Public share pages and media require a valid, unexpired, unrevoked token.
 
 ### Added
 

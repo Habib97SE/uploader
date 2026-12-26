@@ -231,7 +231,8 @@ Download URL pattern used by the server:
 
 | Rule | Enforcement |
 | --- | --- |
-| Preview/complete object keys cannot traverse paths | `isSafeObjectKey` |
+| Preview/complete/share object keys cannot traverse paths | `isSafeObjectKey` |
+| Share tokens never stored in plaintext | SHA-256 hash in `file_shares.token_hash` |
 | Complete keys must match dated upload pattern | `OBJECT_KEY` regex |
 | Uploaded size must match authorize size (simple) | `b2_get_file_info` |
 | Large finish name must match authorized key | complete handler |
@@ -242,7 +243,7 @@ Download URL pattern used by the server:
 
 | Path | Purpose |
 | --- | --- |
-| `.data/auth.sqlite` | Development auth DB |
+| `.data/auth.sqlite` | Development auth, collections, and share-link DB |
 | `.data/test-auth.sqlite` | Vitest default |
 | `.data/e2e-auth.sqlite` | Playwright main suite |
 | `.data/e2e-login.sqlite` | Playwright auth suite |
