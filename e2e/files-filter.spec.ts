@@ -9,6 +9,7 @@ test("filters the gallery by name, type, and year", async ({ page }) => {
   await expect(main.getByRole("link", { name: /clip\.mp4/ })).toBeVisible()
 
   await main.getByLabel("Name").fill("holiday")
+  await expect(main.getByLabel("Name")).toHaveValue("holiday")
   await expect(page).toHaveURL(/[?&]q=holiday/)
   await expect(main.getByRole("link", { name: /holiday\.jpg/ })).toBeVisible()
   await expect(main.getByRole("link", { name: /today\.jpg/ })).toHaveCount(0)

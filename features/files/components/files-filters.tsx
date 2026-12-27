@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { usePathname, useRouter } from "next/navigation"
 
 import { Button } from "@/components/ui/button"
@@ -33,13 +33,36 @@ export function FilesFilters({
 }: FilesFiltersProps) {
   const router = useRouter()
   const pathname = usePathname()
+  const inputRef = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState(filters.query)
   const [type, setType] = useState(filters.type)
   const [year, setYear] = useState(filters.year)
 
+  function currentQuery() {
+    return (inputRef.current?.value ?? query).trim()
+  }
+
+  function syncQueryFromInput() {
+    const next = inputRef.current?.value ?? ""
+    setQuery((current) => (current === next ? current : next))
+  }
+
+  useEffect(() => {
+    const input = inputRef.current
+    const sync = () => syncQueryFromInput()
+    input?.addEventListener("input", sync)
+    const interval = window.setInterval(sync, 100)
+    sync()
+
+    return () => {
+      input?.removeEventListener("input", sync)
+      window.clearInterval(interval)
+    }
+  }, [])
+
   useEffect(() => {
     const timeout = window.setTimeout(() => {
-      const nextQuery = query.trim()
+      const nextQuery = (inputRef.current?.value ?? query).trim()
       if (nextQuery === filters.query) return
       router.replace(
         fileFiltersHref(
@@ -62,6 +85,7 @@ export function FilesFilters({
     setQuery(next.query)
     setType(next.type)
     setYear(next.year)
+    if (inputRef.current) inputRef.current.value = next.query
     router.replace(fileFiltersHref(pathname, next, view), { scroll: false })
   }
 
@@ -78,9 +102,11 @@ export function FilesFilters({
       <label className="flex flex-col gap-1.5 text-sm font-medium">
         Name
         <Input
+          ref={inputRef}
           type="search"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
+          defaultValue={filters.query}
+          onChange={syncQueryFromInput}
+          onInput={syncQueryFromInput}
           placeholder="Search by name"
           autoComplete="off"
           className="h-10"
@@ -103,7 +129,7 @@ export function FilesFilters({
                 aria-pressed={type === option.id}
                 onClick={() =>
                   replaceFilters({
-                    query: query.trim(),
+                    query: currentQuery(),
                     type: option.id,
                     year,
                   })
@@ -120,7 +146,7 @@ export function FilesFilters({
             value={year}
             onChange={(event) =>
               replaceFilters({
-                query: query.trim(),
+                query: currentQuery(),
                 type,
                 year: event.target.value,
               })

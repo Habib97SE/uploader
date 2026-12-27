@@ -101,6 +101,7 @@ When `CI` is set, Playwright forbids `test.only`, retries twice, and uses the Gi
 - Do not hit the real network in Vitest.
 - Prefer accessible queries (`getByRole`, `getByText`).
 - E2E: wait for React hydration on file inputs (see `upload.spec.ts`) before `setInputFiles`.
+- Name search writes `q` from the input value, including when WebKit fill updates the field without a React change event.
 - Never enable `E2E_AUTH_BYPASS` in a production deployment test.
 
 ## Manual smoke (after deploy)

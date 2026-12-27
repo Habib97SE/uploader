@@ -104,4 +104,19 @@ describe("FilesFilters", () => {
       scroll: false,
     })
   })
+
+  test("writes a name query even if the input value changed without React state", () => {
+    render(
+      <FilesFilters
+        filters={{ query: "", type: "all", year: "all" }}
+        years={["2024"]}
+      />
+    )
+
+    const input = screen.getByLabelText("Name") as HTMLInputElement
+    input.value = "holiday"
+    vi.advanceTimersByTime(300)
+
+    expect(replace).toHaveBeenCalledWith("/files?q=holiday", { scroll: false })
+  })
 })

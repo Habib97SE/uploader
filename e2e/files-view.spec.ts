@@ -25,6 +25,7 @@ test("toggles the gallery between list and grid views", async ({ page }) => {
   ).toHaveCount(0)
 
   await main.getByLabel("Name").fill("holiday")
+  await expect(main.getByLabel("Name")).toHaveValue("holiday")
   await expect(page).toHaveURL(/[?&]q=holiday/)
   await expect(page).toHaveURL(/[?&]view=grid/)
   await expect(main.getByRole("link", { name: /holiday\.jpg/ })).toBeVisible()
