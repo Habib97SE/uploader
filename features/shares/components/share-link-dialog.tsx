@@ -36,7 +36,9 @@ const EXPIRY_OPTIONS: { id: SharePreset; label: string }[] = [
 ]
 
 type ShareLinkDialogProps = {
-  fileName: string
+  fileName?: string
+  collectionId?: string
+  collectionName?: string
   open: boolean
   onOpenChange: (open: boolean) => void
 }
@@ -48,6 +50,8 @@ function toDateTimeLocalValue(date: Date) {
 
 export function ShareLinkDialog({
   fileName,
+  collectionId,
+  collectionName,
   open,
   onOpenChange,
 }: ShareLinkDialogProps) {
@@ -63,14 +67,19 @@ export function ShareLinkDialog({
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
   const [loading, setLoading] = useState(true)
-  const label = displayFileName(fileName)
+  const label = collectionId
+    ? collectionName || "this collection"
+    : displayFileName(fileName ?? "")
+  const listUrl = collectionId
+    ? `/api/shares?collectionId=${encodeURIComponent(collectionId)}`
+    : `/api/shares?fileName=${encodeURIComponent(fileName ?? "")}`
 
   useEffect(() => {
     if (!open) return
 
     let cancelled = false
 
-    sharesFetch(`/api/shares?fileName=${encodeURIComponent(fileName)}`)
+    sharesFetch(listUrl)
       .then(async (response) => {
         const data = (await response.json()) as { shares: ShareSummary[] }
         if (!cancelled) setShares(data.shares)
@@ -91,7 +100,7 @@ export function ShareLinkDialog({
     return () => {
       cancelled = true
     }
-  }, [fileName, open])
+  }, [listUrl, open])
 
   function currentPin() {
     return digitsOnlySharePin(pinInputRef.current?.value ?? "")
@@ -111,7 +120,7 @@ export function ShareLinkDialog({
       const response = await sharesFetch("/api/shares", {
         method: "POST",
         body: JSON.stringify({
-          fileName,
+          ...(collectionId ? { collectionId } : { fileName }),
           preset,
           expiresAt:
             preset === "custom" ? new Date(customValue).getTime() : undefined,
@@ -173,8 +182,9 @@ export function ShareLinkDialog({
         <DialogHeader>
           <DialogTitle>Share link</DialogTitle>
           <DialogDescription>
-            Anyone with the link can view {label} until it expires. A PIN is
-            optional.
+            {collectionId
+              ? `Anyone with the link can view ${label} until it expires. The gallery stays private. A PIN is optional.`
+              : `Anyone with the link can view ${label} until it expires. A PIN is optional.`}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3">

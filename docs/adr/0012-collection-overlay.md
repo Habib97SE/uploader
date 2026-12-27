@@ -1,6 +1,6 @@
 # ADR 0012: Collection overlay metadata in Turso
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by [ADR 0019](./0019-collection-cover.md))
 - **Date:** 2026-12-26
 - **Amends:** [ADR 0004](./0004-libsql-auth-store.md), [ADR 0005](./0005-b2-file-catalog.md)
 

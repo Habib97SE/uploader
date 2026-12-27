@@ -4,6 +4,7 @@ export {
   getCollection,
   listCollections,
   renameCollection,
+  setCollectionCover,
 } from "@/features/collections/server/collections"
 export {
   addFileToCollection,

@@ -1,6 +1,7 @@
 import { io } from "next/cache"
 
 import { displayFileName, formatUploadedAt } from "@/features/files/lib/display"
+import { ShareCollectionBrowser } from "@/features/shares/components/share-collection-browser"
 import { SharePinForm } from "@/features/shares/components/share-pin-form"
 import { shareMediaPath } from "@/features/shares/lib/tokens"
 import { loadPublicShareViewFromRequest } from "@/features/shares/server"
@@ -24,6 +25,17 @@ export async function ShareViewer({ token }: ShareViewerProps) {
 
   if (share.status === "locked") {
     return <SharePinForm token={token} challenge={share.challenge} />
+  }
+
+  if (share.kind === "collection") {
+    return (
+      <ShareCollectionBrowser
+        token={token}
+        name={share.name}
+        files={share.files}
+        expiresAt={share.expiresAt}
+      />
+    )
   }
 
   const label = displayFileName(share.fileName)

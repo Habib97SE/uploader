@@ -77,7 +77,7 @@ export function SharePinForm({ token, challenge }: SharePinFormProps) {
     >
       <div>
         <h1 className="font-heading text-lg font-semibold tracking-tight">
-          This shared file is locked
+          This shared link is locked
         </h1>
         <p className="text-sm text-muted-foreground">
           Enter the PIN the owner shared with you.

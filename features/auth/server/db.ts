@@ -94,6 +94,7 @@ async function migrate(db: Client) {
         id TEXT PRIMARY KEY,
         name TEXT NOT NULL,
         name_key TEXT NOT NULL UNIQUE,
+        cover_file_name TEXT,
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL
       )`,
@@ -121,6 +122,19 @@ async function migrate(db: Client) {
       )`,
       `CREATE INDEX IF NOT EXISTS file_shares_file_name
         ON file_shares (file_name)`,
+      `CREATE TABLE IF NOT EXISTS collection_shares (
+        id TEXT PRIMARY KEY,
+        token_hash TEXT NOT NULL UNIQUE,
+        collection_id TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        expires_at INTEGER,
+        revoked_at INTEGER,
+        pin_hash TEXT,
+        last_opened_at INTEGER,
+        open_count INTEGER NOT NULL DEFAULT 0
+      )`,
+      `CREATE INDEX IF NOT EXISTS collection_shares_collection_id
+        ON collection_shares (collection_id)`,
       `CREATE TABLE IF NOT EXISTS file_share_accesses (
         id TEXT PRIMARY KEY,
         share_id TEXT NOT NULL,
@@ -143,6 +157,7 @@ async function migrate(db: Client) {
     "write"
   )
 
+  await addColumnIfMissing(db, "collections", "cover_file_name", "TEXT")
   await addColumnIfMissing(db, "file_shares", "pin_hash", "TEXT")
   await addColumnIfMissing(db, "file_shares", "last_opened_at", "INTEGER")
   await addColumnIfMissing(

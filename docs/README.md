@@ -11,11 +11,11 @@ The product name in the UI is **Gallery backup**. The repository name is `upload
 - Uploads files **directly from the browser to Backblaze B2**. The Next.js server authorizes each upload; it does not proxy file bytes.
 - Stores a capture timestamp (`taken-at`) on each object so the gallery can group files by the day they were taken.
 - Lists backed-up files, shows storage stats, and surfaces “On this day” memories across years. The owner can search by name, filter by type and year, switch between list and grid views, open a file in a lightbox with previous, next, and swipe, add selected files to a collection, download selected originals, and delete selected originals. Gallery tiles use small thumbnails that load as they near the viewport.
-- Lets the owner group photos and videos into virtual collections that appear as folders without creating B2 prefixes.
-- Lets the owner create a share link so someone else can view one file without signing in. Expiry can be 1 day, 7 days, 30 days, 1 year, never, or a custom date and time. A PIN is optional. The share dialog shows whether each active link was opened.
+- Lets the owner group photos and videos into virtual collections that appear as folders without creating B2 prefixes. The owner can choose the folder cover.
+- Lets the owner create a share link so someone else can view one file or one collection without signing in. Expiry can be 1 day, 7 days, 30 days, 1 year, never, or a custom date and time. A PIN is optional. The share dialog shows whether each active link was opened.
 - Proxies file previews, thumbnails, and original downloads through authenticated APIs, and shared files through a token-gated API, so the bucket stays private. Video previews honor byte-range requests so playback can start, seek, and read duration without fetching the whole object.
 
-This is a **single-owner** application. There is no multi-user account model. A share link reveals one file, not the gallery.
+This is a **single-owner** application. There is no multi-user account model. A share link reveals one file or one collection, not the gallery.
 
 ## Stack
 

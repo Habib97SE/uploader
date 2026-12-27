@@ -11,8 +11,9 @@ import {
 import type { StoredFile } from "@/features/files/lib/types"
 
 type FileThumbProps = {
-  file: StoredFile
+  file: Pick<StoredFile, "fileName" | "contentType">
   className?: string
+  src?: string
 }
 
 function subscribeNoop() {
@@ -27,7 +28,7 @@ function serverLoadsImmediately() {
   return false
 }
 
-export function FileThumb({ file, className }: FileThumbProps) {
+export function FileThumb({ file, className, src }: FileThumbProps) {
   const [failedName, setFailedName] = useState<string | null>(null)
   const [visibleName, setVisibleName] = useState<string | null>(null)
   const nodeRef = useRef<HTMLElement | null>(null)
@@ -84,7 +85,7 @@ export function FileThumb({ file, className }: FileThumbProps) {
       // Private bucket thumbs are served by our own route, not a public image host.
       // eslint-disable-next-line @next/next/no-img-element
       <img
-        src={thumbUrl(file.fileName)}
+        src={src ?? thumbUrl(file.fileName)}
         alt=""
         onError={() => setFailedName(file.fileName)}
         className={imageClassName}

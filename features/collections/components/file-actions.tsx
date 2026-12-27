@@ -58,6 +58,24 @@ export function FileActions({
     }
   }
 
+  async function setAsCover() {
+    if (!collectionId) return
+    setError(null)
+    try {
+      await collectionsFetch(`/api/collections/${collectionId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ coverFileName: fileName }),
+      })
+      router.refresh()
+    } catch (caught) {
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : "Could not set that collection cover"
+      )
+    }
+  }
+
   return (
     <div
       className={cn(
@@ -111,14 +129,24 @@ export function FileActions({
             Share link
           </DropdownMenuItem>
           {collectionId ? (
-            <DropdownMenuItem
-              className="min-h-11 cursor-pointer px-2"
-              onClick={() => {
-                void removeFromCollection()
-              }}
-            >
-              Remove from collection
-            </DropdownMenuItem>
+            <>
+              <DropdownMenuItem
+                className="min-h-11 cursor-pointer px-2"
+                onClick={() => {
+                  void setAsCover()
+                }}
+              >
+                Use as cover
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                className="min-h-11 cursor-pointer px-2"
+                onClick={() => {
+                  void removeFromCollection()
+                }}
+              >
+                Remove from collection
+              </DropdownMenuItem>
+            </>
           ) : null}
         </DropdownMenuContent>
       </DropdownMenu>

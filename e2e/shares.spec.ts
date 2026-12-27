@@ -45,7 +45,7 @@ test("creates a PIN-protected share link and unlocks it", async ({ page }) => {
 
   await page.goto(shareUrl)
   await expect(
-    page.getByRole("heading", { name: "This shared file is locked" })
+    page.getByRole("heading", { name: "This shared link is locked" })
   ).toBeVisible()
   await expect(page.getByRole("img", { name: "holiday.jpg" })).toHaveCount(0)
 

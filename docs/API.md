@@ -16,7 +16,7 @@ The app is a **single-owner** gallery. There are no API keys for the owner UI.
 
 Cookies are `HttpOnly`, `SameSite=Strict`, `Path=/`. Production cookies are `Secure`.
 
-`proxy.ts` rejects requests that lack a session cookie, except `/login`, `/api/auth/*`, `/s/<token>`, `/api/shares/<token>/media`, and `/api/shares/<token>/unlock`. Handlers that mutate auth, upload, collection, or share state also call `assertSameOrigin`: `Origin` must be present and one of the configured `WEBAUTHN_ORIGIN` values.
+`proxy.ts` rejects requests that lack a session cookie, except `/login`, `/api/auth/*`, `/s/<token>`, `/api/shares/<token>/media`, `/api/shares/<token>/thumb`, and `/api/shares/<token>/unlock`. Handlers that mutate auth, upload, collection, or share state also call `assertSameOrigin`: `Origin` must be present and one of the configured `WEBAUTHN_ORIGIN` values.
 
 Protected **non-auth** APIs also call `requireApiSession()`, which validates the session row, idle timeout (2 days), and absolute timeout (7 days).
 
@@ -413,21 +413,22 @@ Creating, listing, and revoking shares require a session. Mutations also call `a
 
 ### `GET /api/shares?fileName=<objectKey>`
 
-Session required. `fileName` must pass `isSafeObjectKey`.
+Session required. `fileName` must pass `isSafeObjectKey`. Optional `collectionId` lists links for that collection instead.
 
-**200:** `{ "shares": [{ "id", "fileName", "createdAt", "expiresAt", "pinRequired", "lastOpenedAt", "openCount", "accesses" }] }` for active links on that file. Tokens and PINs are not returned. Each access is `{ "openedAt", "ip", "device" }`.  
+**200:** `{ "shares": [{ "id", "fileName", "collectionId", "createdAt", "expiresAt", "pinRequired", "lastOpenedAt", "openCount", "accesses" }] }` for active links on that file or collection. `fileName` is set for a file link; `collectionId` is set for a collection link. Tokens and PINs are not returned. Each access is `{ "openedAt", "ip", "device" }`.  
 **400:** missing or unsafe name (`Missing file name`)  
-**401:** not signed in
+**401:** not signed in  
+**404:** unknown collection
 
 ### `POST /api/shares`
 
-Body: `{ "fileName": "<objectKey>", "preset": "1d" | "7d" | "30d" | "1y" | "never" | "custom", "expiresAt"?: <unix ms>, "pin"?: "<4-8 digits>" }`  
-`expiresAt` is required when `preset` is `custom` and must be in the future, within 10 years. Omit `pin` or send an empty value to leave the link unlocked.
+Body: `{ "fileName": "<objectKey>", "preset": "1d" | "7d" | "30d" | "1y" | "never" | "custom", "expiresAt"?: <unix ms>, "pin"?: "<4-8 digits>" }` or `{ "collectionId": "<id>", "preset": "...", "expiresAt"?: <unix ms>, "pin"?: "<4-8 digits>" }`  
+`expiresAt` is required when `preset` is `custom` and must be in the future, within 10 years. Omit `pin` or send an empty value to leave the link unlocked. A collection link shows the collection’s current members; it does not copy files or open the rest of the gallery.
 
-**201:** `{ "share": { "id", "fileName", "createdAt", "expiresAt", "pinRequired", "lastOpenedAt", "openCount", "accesses", "path" } }`  
+**201:** `{ "share": { "id", "fileName", "collectionId", "createdAt", "expiresAt", "pinRequired", "lastOpenedAt", "openCount", "accesses", "path" } }`  
 `path` is `/s/<token>` and is shown once.
 
-**400** invalid expiry, file name, or PIN · **401** not signed in · **403** invalid origin · **404** file not in the gallery
+**400** invalid expiry, file name, collection id, or PIN · **401** not signed in · **403** invalid origin · **404** file not in the gallery or collection missing
 
 ### `DELETE /api/shares/[id]`
 
@@ -445,7 +446,7 @@ Public. Same-origin required. Body: `{ "pin": "<digits>", "challenge": "<signed 
 
 ### `GET /api/shares/[token]/media`
 
-Public. Streams the shared object with the same inline/download and byte-range rules as preview. A PIN-protected share also requires the unlock cookie.
+Public. Streams the shared object with the same inline/download and byte-range rules as preview. A PIN-protected share also requires the unlock cookie. A file link streams that one object. A collection link requires `fileName` and streams that object only when it is a current member of the shared collection.
 
 **200:** raw file body  
 **206:** partial body when the request sends a single `Range: bytes=` value  
@@ -458,6 +459,15 @@ Headers: same inline/download, `Cache-Control: private, no-store`, and range hea
 **416:** requested range cannot be satisfied  
 **502:** other B2 download failure  
 **500:** unexpected error
+
+### `GET /api/shares/[token]/thumb?fileName=<objectKey>`
+
+Public. Returns a small JPEG for a photo the share is allowed to show. A file link may omit `fileName` or must match the shared object. A collection link requires `fileName` of a current member. A PIN-protected share also requires the unlock cookie.
+
+**200:** JPEG body, `Cache-Control: private, no-store`  
+**401:** PIN required  
+**404:** unknown, expired, or revoked token, or the file is not part of that share  
+**413 / 415:** thumbnail cannot be made
 
 ---
 
@@ -484,12 +494,12 @@ Body: `{ "name": "Trip" }`
 
 ### `PATCH /api/collections/[id]`
 
-Body: `{ "name": "Holiday" }`  
-**200:** updated collection · **404** · **409** duplicate name
+Body: `{ "name": "Holiday" }` and/or `{ "coverFileName": "<objectKey>" | null }`  
+**200:** updated collection · **404** unknown collection, or cover file is not a current member · **409** duplicate name
 
 ### `DELETE /api/collections/[id]`
 
-Deletes the collection and membership rows. Does not delete B2 objects.  
+Deletes the collection and membership rows, and turns off active collection share links. Does not delete B2 objects.  
 **200:** `{ "ok": true }` · **404**
 
 ### `POST /api/collections/[id]/items`
@@ -514,7 +524,7 @@ Body: `{ "fileName": "<objectKey>" }`
 | `/files` | Session | Gallery and collection folders; optional `q`, `type`, `year` |
 | `/files/day/[day]` | Session | `day` must be `MM-DD`; same filters |
 | `/files/collections/[id]` | Session | One virtual collection; same filters |
-| `/s/[token]` | Public token | View one shared file; PIN form when the link requires one |
+| `/s/[token]` | Public token | View one shared file or collection; PIN form when the link requires one |
 | `/security` | Session | Devices and recovery |
 
 Unauthenticated HTML requests redirect to `/login`, except `/s/[token]`.

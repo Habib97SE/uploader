@@ -23,12 +23,14 @@ export function proxy(request: NextRequest) {
   const isApi = pathname.startsWith("/api/")
   const isPublicSharePage = /^\/s\/[^/]+$/.test(pathname)
   const isPublicShareMedia = /^\/api\/shares\/[^/]+\/media$/.test(pathname)
+  const isPublicShareThumb = /^\/api\/shares\/[^/]+\/thumb$/.test(pathname)
   const isPublicShareUnlock = /^\/api\/shares\/[^/]+\/unlock$/.test(pathname)
   const isPublic =
     pathname.startsWith("/api/auth/") ||
     pathname === "/login" ||
     isPublicSharePage ||
     isPublicShareMedia ||
+    isPublicShareThumb ||
     isPublicShareUnlock
   const signedIn = isAuthBypassEnabled() || hasSessionCookie(request)
 

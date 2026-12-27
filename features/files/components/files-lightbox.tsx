@@ -30,6 +30,8 @@ import {
 } from "@/features/files/lib/lightbox"
 import type { StoredFile } from "@/features/files/lib/types"
 
+type LightboxFile = Pick<StoredFile, "fileName" | "contentType">
+
 type FilesLightboxContextValue = {
   open: (fileName: string) => void
 }
@@ -41,9 +43,11 @@ const FilesLightboxContext = createContext<FilesLightboxContextValue | null>(
 export function FilesLightboxProvider({
   files,
   children,
+  previewSrc = previewUrl,
 }: {
-  files: StoredFile[]
+  files: LightboxFile[]
   children: ReactNode
+  previewSrc?: (fileName: string) => string
 }) {
   const [openName, setOpenName] = useState<string | null>(null)
   const index = openName
@@ -104,6 +108,7 @@ export function FilesLightboxProvider({
         index={index}
         onClose={close}
         onMove={move}
+        previewSrc={previewSrc}
       />
     </FilesLightboxContext.Provider>
   )
@@ -113,10 +118,12 @@ export function FileOpenLink({
   file,
   className,
   children,
+  href,
 }: {
-  file: StoredFile
+  file: LightboxFile
   className?: string
   children: ReactNode
+  href?: string
 }) {
   const lightbox = useContext(FilesLightboxContext)
   const name = displayFileName(file.fileName)
@@ -129,7 +136,7 @@ export function FileOpenLink({
 
   return (
     <a
-      href={previewUrl(file.fileName)}
+      href={href ?? previewUrl(file.fileName)}
       aria-label={`Open ${name}`}
       className={className}
       onClick={onClick}
@@ -145,12 +152,14 @@ function FilesLightbox({
   index,
   onClose,
   onMove,
+  previewSrc,
 }: {
-  files: StoredFile[]
-  file: StoredFile | null
+  files: LightboxFile[]
+  file: LightboxFile | null
   index: number
   onClose: () => void
   onMove: (delta: number) => void
+  previewSrc: (fileName: string) => string
 }) {
   const startRef = useRef<{ x: number; y: number } | null>(null)
   const open = Boolean(file)
@@ -222,7 +231,13 @@ function FilesLightbox({
               startRef.current = null
             }}
           >
-            {file ? <LightboxMedia key={file.fileName} file={file} /> : null}
+            {file ? (
+              <LightboxMedia
+                key={file.fileName}
+                file={file}
+                previewSrc={previewSrc}
+              />
+            ) : null}
             <Button
               type="button"
               variant="ghost"
@@ -252,10 +267,16 @@ function FilesLightbox({
   )
 }
 
-function LightboxMedia({ file }: { file: StoredFile }) {
+function LightboxMedia({
+  file,
+  previewSrc,
+}: {
+  file: LightboxFile
+  previewSrc: (fileName: string) => string
+}) {
   const [failed, setFailed] = useState(false)
   const name = displayFileName(file.fileName)
-  const src = previewUrl(file.fileName)
+  const src = previewSrc(file.fileName)
   const isImage = isImageContent(file)
   const isVideo = isVideoContent(file)
 

@@ -45,6 +45,12 @@ export async function recordShareAccess(input: {
               WHERE id = ?`,
         args: [openedAt, input.shareId],
       },
+      {
+        sql: `UPDATE collection_shares
+              SET last_opened_at = ?, open_count = open_count + 1
+              WHERE id = ?`,
+        args: [openedAt, input.shareId],
+      },
     ],
     "write"
   )

@@ -110,11 +110,15 @@ export function thumbUrl(fileName: string) {
   return `/api/files/thumb?fileName=${encodeURIComponent(fileName)}`
 }
 
-export function isImageContent(file: StoredFile) {
+export function isImageContent(
+  file: Pick<StoredFile, "fileName" | "contentType">
+) {
   return isImageMedia(file.fileName, file.contentType)
 }
 
-export function isVideoContent(file: StoredFile) {
+export function isVideoContent(
+  file: Pick<StoredFile, "fileName" | "contentType">
+) {
   return isVideoMedia(file.fileName, file.contentType)
 }
 

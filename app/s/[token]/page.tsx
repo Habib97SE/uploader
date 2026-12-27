@@ -8,7 +8,7 @@ type SharePageProps = {
 }
 
 export const metadata: Metadata = {
-  title: "Shared file",
+  title: "Shared",
   robots: {
     index: false,
     follow: false,
@@ -27,7 +27,7 @@ export default function SharePage({ params }: SharePageProps) {
         <div className="mx-auto w-full max-w-3xl">
           <p className="text-xs font-medium text-primary">Uploader</p>
           <p className="font-heading text-lg font-semibold tracking-tight">
-            Shared file
+            Shared
           </p>
         </div>
       </header>
@@ -35,7 +35,7 @@ export default function SharePage({ params }: SharePageProps) {
         <Suspense
           fallback={
             <div className="rounded-xl bg-card p-4 text-sm text-muted-foreground ring-1 ring-foreground/10">
-              Loading shared file…
+              Loading shared link…
             </div>
           }
         >

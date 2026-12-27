@@ -60,10 +60,14 @@ export async function makeJpegThumb(source: Buffer) {
     .toBuffer()
 }
 
-function thumbResponse(thumb: CachedThumb, request: Request) {
+function thumbResponse(
+  thumb: CachedThumb,
+  request: Request,
+  cacheControl = THUMB_CACHE_CONTROL
+) {
   const headers = {
     ETag: thumb.etag,
-    "Cache-Control": THUMB_CACHE_CONTROL,
+    "Cache-Control": cacheControl,
     Vary: "Cookie",
   }
 
@@ -136,18 +140,14 @@ async function loadThumb(fileName: string) {
   }
 }
 
-export async function streamOwnerThumb(request: Request) {
-  const unauthorized = await requireApiSession()
-  if (unauthorized) return unauthorized
-
-  const fileName = new URL(request.url).searchParams.get("fileName")
-  if (!fileName || !isSafeObjectKey(fileName)) {
-    return Response.json({ error: "Missing file name" }, { status: 400 })
-  }
-
+export async function streamThumb(
+  request: Request,
+  fileName: string,
+  cacheControl = THUMB_CACHE_CONTROL
+) {
   try {
     const thumb = await loadThumb(fileName)
-    return thumbResponse(thumb, request)
+    return thumbResponse(thumb, request, cacheControl)
   } catch (error) {
     const status =
       error && typeof error === "object" && "status" in error
@@ -170,4 +170,16 @@ export async function streamOwnerThumb(request: Request) {
       { status: 500 }
     )
   }
+}
+
+export async function streamOwnerThumb(request: Request) {
+  const unauthorized = await requireApiSession()
+  if (unauthorized) return unauthorized
+
+  const fileName = new URL(request.url).searchParams.get("fileName")
+  if (!fileName || !isSafeObjectKey(fileName)) {
+    return Response.json({ error: "Missing file name" }, { status: 400 })
+  }
+
+  return streamThumb(request, fileName)
 }

@@ -5,15 +5,28 @@ import { cookies, headers } from "next/headers"
 
 import { verifySecret } from "@/features/auth/server/crypto"
 import { getRequestIp } from "@/features/auth/server/http"
+import { getCollectionRow } from "@/features/collections/server/rows"
+import { CollectionError } from "@/features/collections/server/errors"
 import { isShareActive } from "@/features/shares/lib/expiry"
 import { requireOptionalSharePin } from "@/features/shares/lib/pin"
 import { isShareToken } from "@/features/shares/lib/tokens"
-import type { PublicShare, PublicShareView } from "@/features/shares/lib/types"
+import type {
+  PublicCollectionShare,
+  PublicShare,
+  PublicShareView,
+} from "@/features/shares/lib/types"
 import { recordShareAccess } from "@/features/shares/server/access"
 import {
   assertShareUnlockHuman,
   createShareUnlockChallenge,
 } from "@/features/shares/server/bot"
+import {
+  currentCollectionShareFiles,
+  COLLECTION_SHARE_SELECT,
+  mapCollectionShareRow,
+  toPublicShareFiles,
+  type CollectionShareRow,
+} from "@/features/shares/server/collection-shares"
 import { ShareError } from "@/features/shares/server/errors"
 import { mapShareRow, SHARE_SELECT, type ShareRow } from "@/features/shares/server/rows"
 import { hashShareToken } from "@/features/shares/server/tokens"
@@ -28,36 +41,80 @@ import {
 import { isSafeObjectKey } from "@/lib/storage"
 import { getDb } from "@/lib/db"
 
+type ActiveFileShare = ShareRow & { kind: "file" }
+type ActiveCollectionShare = CollectionShareRow & {
+  kind: "collection"
+  name: string
+}
+type ActiveShare = ActiveFileShare | ActiveCollectionShare
+
 function toPublicShare(row: ShareRow): PublicShare & { fileName: string } {
   return {
+    kind: "file",
     fileName: row.file_name,
     contentType: row.content_type,
     expiresAt: row.expires_at,
   }
 }
 
-async function findActiveShareByToken(token: string) {
+async function findActiveShareByToken(token: string): Promise<ActiveShare | null> {
   if (!isShareToken(token)) return null
 
   const db = await getDb()
-  const result = await db.execute({
+  const fileResult = await db.execute({
     sql: `SELECT ${SHARE_SELECT}
           FROM file_shares
           WHERE token_hash = ?`,
     args: [hashShareToken(token)],
   })
-  const row = result.rows[0]
-  if (!row) return null
+  const fileRow = fileResult.rows[0]
+  if (fileRow) {
+    const share = mapShareRow(fileRow as Record<string, unknown>)
+    if (!isShareActive(share.expires_at, share.revoked_at)) return null
+    if (!isSafeObjectKey(share.file_name)) return null
+    return { kind: "file", ...share }
+  }
 
-  const share = mapShareRow(row as Record<string, unknown>)
+  const collectionResult = await db.execute({
+    sql: `SELECT ${COLLECTION_SHARE_SELECT}
+          FROM collection_shares
+          WHERE token_hash = ?`,
+    args: [hashShareToken(token)],
+  })
+  const collectionRow = collectionResult.rows[0]
+  if (!collectionRow) return null
+
+  const share = mapCollectionShareRow(collectionRow as Record<string, unknown>)
   if (!isShareActive(share.expires_at, share.revoked_at)) return null
-  if (!isSafeObjectKey(share.file_name)) return null
-  return share
+
+  try {
+    const collection = await getCollectionRow(share.collection_id)
+    return { kind: "collection", name: collection.name, ...share }
+  } catch (error) {
+    if (error instanceof CollectionError && error.status === 404) return null
+    throw error
+  }
 }
 
-function shareIsUnlocked(share: ShareRow, cookieValue: string | null) {
+function shareIsUnlocked(
+  share: { id: string; pin_hash: string | null },
+  cookieValue: string | null
+) {
   if (!share.pin_hash) return true
   return verifyShareUnlockCookie(share.id, share.pin_hash, cookieValue)
+}
+
+async function toOpenCollectionShare(
+  share: ActiveCollectionShare
+): Promise<PublicCollectionShare> {
+  const files = await currentCollectionShareFiles(share.collection_id)
+  return {
+    kind: "collection",
+    collectionId: share.collection_id,
+    name: share.name,
+    files: toPublicShareFiles(files),
+    expiresAt: share.expires_at,
+  }
 }
 
 export async function resolvePublicShare(
@@ -66,7 +123,7 @@ export async function resolvePublicShare(
 ): Promise<(PublicShare & { fileName: string }) | null> {
   await io()
   const share = await findActiveShareByToken(token)
-  if (!share) return null
+  if (!share || share.kind !== "file") return null
   if (!shareIsUnlocked(share, cookieValue ?? null)) return null
   return toPublicShare(share)
 }
@@ -83,6 +140,13 @@ export async function loadPublicShareView(
       status: "locked",
       shareId: share.id,
       challenge: createShareUnlockChallenge(share.id),
+    }
+  }
+  if (share.kind === "collection") {
+    return {
+      status: "open",
+      shareId: share.id,
+      ...(await toOpenCollectionShare(share)),
     }
   }
   return { status: "open", shareId: share.id, ...toPublicShare(share) }
@@ -109,6 +173,14 @@ export async function loadPublicShareViewFromRequest(token: string) {
     ip: getRequestIp(new Request("http://share.local", { headers: headerStore })),
     userAgent: headerStore.get("user-agent"),
   })
+
+  if (share.kind === "collection") {
+    return {
+      status: "open" as const,
+      shareId: share.id,
+      ...(await toOpenCollectionShare(share)),
+    }
+  }
 
   return {
     status: "open" as const,
@@ -178,6 +250,13 @@ export async function unlockPublicShare(input: {
   }
 }
 
+function requestedShareFileName(request: Request) {
+  const fileName = new URL(request.url).searchParams.get("fileName")
+  if (!fileName) return null
+  if (!isSafeObjectKey(fileName)) return null
+  return fileName
+}
+
 export async function authorizeShareMedia(token: string, request: Request) {
   await io()
   const share = await findActiveShareByToken(token)
@@ -189,5 +268,28 @@ export async function authorizeShareMedia(token: string, request: Request) {
   if (!shareIsUnlocked(share, cookieValue)) {
     return { status: "locked" as const }
   }
-  return { status: "open" as const, share: toPublicShare(share) }
+
+  const requestedName = requestedShareFileName(request)
+
+  if (share.kind === "file") {
+    if (requestedName && requestedName !== share.file_name) {
+      return { status: "unavailable" as const }
+    }
+    return { status: "open" as const, share: toPublicShare(share) }
+  }
+
+  if (!requestedName) return { status: "unavailable" as const }
+  const files = await currentCollectionShareFiles(share.collection_id)
+  const file = files.find((item) => item.fileName === requestedName)
+  if (!file) return { status: "unavailable" as const }
+
+  return {
+    status: "open" as const,
+    share: {
+      kind: "file" as const,
+      fileName: file.fileName,
+      contentType: file.contentType,
+      expiresAt: share.expires_at,
+    },
+  }
 }

@@ -26,9 +26,9 @@ Gallery backup is a Next.js App Router application. The browser talks to same-or
 Next.js 16 request proxy runs before pages and APIs (except static assets). It checks for a session cookie (`gallery_session` or `__Host-gallery_session`). Missing cookie:
 
 - pages except `/login` and `/s/<token>` → redirect `/login`
-- `/api/*` (except `/api/auth/*`, `/api/shares/<token>/media`, and `/api/shares/<token>/unlock`) → `401 { error: "Sign in required" }`
+- `/api/*` (except `/api/auth/*`, `/api/shares/<token>/media`, `/api/shares/<token>/thumb`, and `/api/shares/<token>/unlock`) → `401 { error: "Sign in required" }`
 
-`/login`, `/api/auth/*`, `/s/<token>`, `/api/shares/<token>/media`, and `/api/shares/<token>/unlock` always pass through. The proxy does **not** validate the session in the database; it only checks cookie presence. Server components and route handlers call `getSession()` / `requireSession()` for the real check.
+`/login`, `/api/auth/*`, `/s/<token>`, `/api/shares/<token>/media`, `/api/shares/<token>/thumb`, and `/api/shares/<token>/unlock` always pass through. The proxy does **not** validate the session in the database; it only checks cookie presence. Server components and route handlers call `getSession()` / `requireSession()` for the real check.
 
 Local development (`NODE_ENV=development`) and the e2e bypass (`E2E_AUTH_BYPASS=1`) are treated as signed in only when `VERCEL` is unset. Production always requires a real session. The auth Playwright project sets `AUTH_REQUIRED=1` so login can still be tested under `next dev` ([ADR 0015](./adr/0015-development-auth-bypass.md)).
 
@@ -40,7 +40,7 @@ Local development (`NODE_ENV=development`) and the e2e bypass (`E2E_AUTH_BYPASS=
 | `/files` | Gallery and collection folders; optional `q`, `type`, `year` filters and `view=grid` |
 | `/files/day/[day]` | Same month-day across years (`MM-DD`); same filters and view |
 | `/files/collections/[id]` | One virtual collection; same filters and view |
-| `/s/[token]` | Public viewer for one shared file |
+| `/s/[token]` | Public viewer for one shared file or collection |
 | `/login` | Setup and sign-in |
 | `/security` | Passkeys, recovery codes, sign-out |
 | `/api/auth/*` | Auth JSON APIs |
@@ -50,11 +50,12 @@ Local development (`NODE_ENV=development`) and the e2e bypass (`E2E_AUTH_BYPASS=
 | `/api/files/download` | Authenticated original-file download; several `fileName` values return a zip |
 | `/api/files/delete` | Authenticated bulk delete of gallery originals |
 | `/api/collections` | List or create collections |
-| `/api/collections/[id]` | Read, rename, or delete a collection |
+| `/api/collections/[id]` | Read, rename, set a cover, or delete a collection |
 | `/api/collections/[id]/items` | Add one or more files to a collection, or remove one file |
 | `/api/shares` | List or create share links |
 | `/api/shares/[id]` | Revoke a share link |
 | `/api/shares/[token]/media` | Public token-gated B2 download proxy |
+| `/api/shares/[token]/thumb` | Public token-gated JPEG thumbnail for a shared photo |
 | `/api/shares/[token]/unlock` | Public PIN unlock for a share link |
 
 Authenticated pages wrap data loaders in `RequireAuth`, which redirects to `/login` if the session is invalid.
@@ -90,11 +91,11 @@ Server storage helpers live behind `BucketStorage` in `lib/storage/`. `Backblaze
 
 ### Collections feature (`features/collections`)
 
-Collections are virtual folders. Turso stores names and B2 object keys. The Files page shows folder tiles; opening one lists member files that still exist in B2. Adding one file or a selection never creates a B2 prefix or copies the object ([ADR 0012](./adr/0012-collection-overlay.md)).
+Collections are virtual folders. Turso stores names, an optional cover object key, and B2 object keys. The Files page shows folder tiles; opening one lists member files that still exist in B2. Adding one file or a selection never creates a B2 prefix or copies the object ([ADR 0012](./adr/0012-collection-overlay.md), [ADR 0019](./adr/0019-collection-cover.md)).
 
 ### Shares feature (`features/shares`)
 
-The owner creates a capability URL for one file, chooses when it expires, and may require a PIN. Turso stores the token hash, optional PIN hash, and access log. Visitors open `/s/<token>`; a PIN-protected link stays locked until `/api/shares/<token>/unlock` succeeds with the PIN, the signed challenge, and an empty honeypot. Failed PIN tests are limited to 5 per IP per share per hour. Media streams through `/api/shares/<token>/media` with the server B2 key ([ADR 0013](./adr/0013-share-links.md), [ADR 0016](./adr/0016-share-pin-and-access-log.md), [ADR 0017](./adr/0017-share-pin-anti-bot.md)).
+The owner creates a capability URL for one file or one collection, chooses when it expires, and may require a PIN. Turso stores the token hash, optional PIN hash, and access log. Visitors open `/s/<token>`; a PIN-protected link stays locked until `/api/shares/<token>/unlock` succeeds with the PIN, the signed challenge, and an empty honeypot. Failed PIN tests are limited to 5 per IP per share per hour. A collection link shows the collection’s current members and does not open the rest of the gallery. Media streams through `/api/shares/<token>/media` with the server B2 key; collection tiles use `/api/shares/<token>/thumb` ([ADR 0013](./adr/0013-share-links.md), [ADR 0016](./adr/0016-share-pin-and-access-log.md), [ADR 0017](./adr/0017-share-pin-anti-bot.md), [ADR 0020](./adr/0020-collection-share-links.md)).
 
 ### Shared libraries (`lib/`)
 
@@ -161,8 +162,10 @@ Browser --GET /api/files/download?fileName=...&fileName=...--> App --authorized 
 ```text
 Visitor --GET /s/<token>--> App looks up token hash
 Visitor --POST /api/shares/<token>/unlock--> App checks challenge, honeypot, PIN hash, and the IP retry limit
-Visitor --GET /api/shares/<token>/media (+ Range)--> App --authorized GET (+ Range)--> B2
+Visitor --GET /api/shares/<token>/media (+ Range, optional fileName)--> App --authorized GET (+ Range)--> B2
                                          200 or 206 body back to visitor
+Visitor --GET /api/shares/<token>/thumb?fileName=...--> App --authorized GET--> B2
+                                         small JPEG back to visitor
 ```
 
 ## Data ownership
@@ -172,15 +175,15 @@ Visitor --GET /api/shares/<token>/media (+ Range)--> App --authorized GET (+ Ran
 | Photos and videos | B2 objects | Key prefix is UTC upload date |
 | Capture time | B2 `fileInfo.taken-at` | Milliseconds since epoch, as string |
 | Passkeys, sessions, recovery hashes, challenges, rate-limit rows | libSQL | See [Database](./DATABASE.md) |
-| Collection names and membership | libSQL | Overlay on B2 object keys; not a file catalog |
-| Share-link hashes, optional PIN hashes, expiry, and access log | libSQL | Capability tokens for one B2 object key |
+| Collection names, optional cover keys, and membership | libSQL | Overlay on B2 object keys; not a file catalog |
+| Share-link hashes, optional PIN hashes, expiry, and access log | libSQL | Capability tokens for one B2 object key or one collection |
 | Secrets | Environment | Never written to the repo |
 
 ## Security boundaries
 
-1. Proxy cookie gate, with public share pages and share media as the exception
+1. Proxy cookie gate, with public share pages, share media, and share thumbnails as the exception
 2. Server session validation for owner pages and owner APIs
-3. Share-token hash lookup for `/s/<token>` and `/api/shares/<token>/media`, plus PIN unlock when the link requires one
+3. Share-token hash lookup for `/s/<token>`, `/api/shares/<token>/media`, and `/api/shares/<token>/thumb`, plus PIN unlock when the link requires one
 4. Same-origin checks on mutating auth, upload, collection, share, and delete APIs
 5. Object-key allowlist on preview, download, delete, share create, and complete
 6. CSP restricting where the browser may upload

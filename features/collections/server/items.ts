@@ -112,8 +112,8 @@ export async function removeFileFromCollection(
     args: [collectionId, fileName],
   })
   await db.execute({
-    sql: "UPDATE collections SET updated_at = ? WHERE id = ?",
-    args: [now, collectionId],
+    sql: "UPDATE collections SET cover_file_name = CASE WHEN cover_file_name = ? THEN NULL ELSE cover_file_name END, updated_at = ? WHERE id = ?",
+    args: [fileName, now, collectionId],
   })
 
   return getCollection(collectionId)

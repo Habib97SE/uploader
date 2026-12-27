@@ -124,6 +124,8 @@ export async function CollectionBrowser({
               <CollectionManageMenu
                 collectionId={collection.id}
                 name={collection.name}
+                coverFileName={collection.coverFileName}
+                files={members}
               />
             </div>
           </div>

@@ -78,7 +78,7 @@ Client Components are marked `"use client"`. Pages that need a session wrap load
 - Validate object keys with `isSafeObjectKey` before touching storage downloads, deletes, or completing uploads.
 - Talk to the bucket through `storage` from `@/lib/storage`. Switch providers by constructing a different `BucketStorage` class in `lib/storage/index.ts`.
 - Mutating browser APIs that change auth, start uploads, or delete gallery files should call `assertSameOrigin`.
-- Do not add a SQL table for files unless ADR 0005 is revisited. Collection membership may store B2 object keys ([ADR 0012](./adr/0012-collection-overlay.md)). Share links store token hashes, optional PIN hashes, and access logs, not file catalogs ([ADR 0013](./adr/0013-share-links.md), [ADR 0016](./adr/0016-share-pin-and-access-log.md)).
+- Do not add a SQL table for files unless ADR 0005 is revisited. Collection membership may store B2 object keys, including an optional cover key ([ADR 0012](./adr/0012-collection-overlay.md), [ADR 0019](./adr/0019-collection-cover.md)). Share links store token hashes, optional PIN hashes, and access logs, not file catalogs ([ADR 0013](./adr/0013-share-links.md), [ADR 0016](./adr/0016-share-pin-and-access-log.md), [ADR 0020](./adr/0020-collection-share-links.md)).
 - Do not reintroduce uploading file bodies through `/api/upload`.
 - Date display helpers belong in `features/files/lib/display.ts`. Gallery name, type, and year filters, plus the list or grid view, belong in `features/files/lib/filter.ts` and stay URL-driven.
 - Timestamp plausibility belongs in `lib/taken-at.ts`.

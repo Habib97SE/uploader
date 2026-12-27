@@ -1,6 +1,6 @@
 # ADR 0013: Capability share links
 
-- **Status:** Accepted (amended by [ADR 0016](./0016-share-pin-and-access-log.md))
+- **Status:** Accepted (amended by [ADR 0016](./0016-share-pin-and-access-log.md) and [ADR 0020](./0020-collection-share-links.md))
 - **Date:** 2026-12-26
 - **Amends:** [ADR 0004](./0004-libsql-auth-store.md), [ADR 0007](./0007-authenticated-preview-proxy.md)
 

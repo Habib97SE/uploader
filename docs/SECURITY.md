@@ -1,6 +1,6 @@
 # Security documentation
 
-Gallery backup is a private, single-owner archive. The security goal is: only the owner can list, upload, delete, or create share links for objects in the B2 bucket, B2 credentials never ship to anonymous clients, and a visitor can view one file only with a valid share token.
+Gallery backup is a private, single-owner archive. The security goal is: only the owner can list, upload, delete, or create share links for objects in the B2 bucket, B2 credentials never ship to anonymous clients, and a visitor can view one file or one collection only with a valid share token.
 
 ## Assets
 
@@ -55,12 +55,12 @@ There is one principal: the owner. Any valid session may:
 
 There is no per-file ACL for the signed-in owner. Protecting the session is equivalent to protecting the archive.
 
-The owner can mint a capability URL for one object. The raw token exists only in that URL. Turso stores a SHA-256 hash. Anyone with a valid, unexpired, unrevoked token can view that file, unless the owner also set a PIN. The PIN is stored as a scrypt hash. A successful unlock sets an HTTP-only cookie for that share. Listing the gallery still requires a session.
+The owner can mint a capability URL for one object or one collection. The raw token exists only in that URL. Turso stores a SHA-256 hash. Anyone with a valid, unexpired, unrevoked token can view that file, or the current members of that collection, unless the owner also set a PIN. A collection share cannot fetch a file that is not a current member. The PIN is stored as a scrypt hash. A successful unlock sets an HTTP-only cookie for that share. Listing the gallery still requires a session.
 
 Unauthenticated access:
 
 - HTML except `/login` and `/s/<token>` → `/login`
-- APIs except `/api/auth/*`, `/api/shares/<token>/media`, and `/api/shares/<token>/unlock` → 401
+- APIs except `/api/auth/*`, `/api/shares/<token>/media`, `/api/shares/<token>/thumb`, and `/api/shares/<token>/unlock` → 401
 - Auth APIs remain reachable so setup and login can work
 - Unknown, expired, revoked, or malformed share tokens return the same unavailable response
 
@@ -109,7 +109,7 @@ Metadata sets `robots: noindex, nofollow`.
 
 Previews and shared media are `Cache-Control: private, no-store` so browsers and shared caches should not store them. Gallery thumbnails use `Cache-Control: private, max-age=86400` so the owner's browser can reuse a small JPEG for a day. Shared caches should still not store them.
 
-Share media uses the same object-key and inline-type rules as previews. Creating, listing, and revoking shares requires a session; mutations also check origin. PIN unlock is public and same-origin. The locked page issues a signed challenge bound to the share. Unlock requires that challenge, an empty honeypot field, and a short wait after the form is shown. Failed PIN tests and failed anti-bot checks count toward 5 attempts per IP per share per hour. Opening a share page writes an access log row with time, IP, and user agent.
+Share media uses the same object-key and inline-type rules as previews. Collection share media and thumbnails also require the requested file to be a current member of that collection. Creating, listing, and revoking shares requires a session; mutations also check origin. PIN unlock is public and same-origin. The locked page issues a signed challenge bound to the share. Unlock requires that challenge, an empty honeypot field, and a short wait after the form is shown. Failed PIN tests and failed anti-bot checks count toward 5 attempts per IP per share per hour. Opening a share page writes an access log row with time, IP, and user agent.
 
 ## Data protection
 

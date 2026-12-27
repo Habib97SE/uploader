@@ -18,6 +18,12 @@ async function dropDeletedFileOverlays(fileNames: string[]) {
     args: fileNames,
   })
   await db.execute({
+    sql: `UPDATE collections
+          SET cover_file_name = NULL
+          WHERE cover_file_name IN (${placeholders})`,
+    args: fileNames,
+  })
+  await db.execute({
     sql: `UPDATE file_shares
           SET revoked_at = ?
           WHERE file_name IN (${placeholders}) AND revoked_at IS NULL`,

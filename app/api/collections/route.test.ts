@@ -194,4 +194,42 @@ describe("collections API", () => {
       ],
     })
   })
+
+  test("sets a collection cover", async () => {
+    const { POST } = await import("@/app/api/collections/route")
+    const created = await POST(
+      jsonRequest("http://localhost:3000/api/collections", "POST", {
+        name: "Trip",
+      })
+    )
+    const { collection } = (await created.json()) as {
+      collection: { id: string }
+    }
+
+    const { POST: addItem } = await import(
+      "@/app/api/collections/[id]/items/route"
+    )
+    await addItem(
+      jsonRequest(
+        `http://localhost:3000/api/collections/${collection.id}/items`,
+        "POST",
+        { fileName: holiday.fileName }
+      ),
+      { params: Promise.resolve({ id: collection.id }) }
+    )
+
+    const { PATCH } = await import("@/app/api/collections/[id]/route")
+    const updated = await PATCH(
+      jsonRequest(
+        `http://localhost:3000/api/collections/${collection.id}`,
+        "PATCH",
+        { coverFileName: holiday.fileName }
+      ),
+      { params: Promise.resolve({ id: collection.id }) }
+    )
+    expect(updated.status).toBe(200)
+    await expect(updated.json()).resolves.toMatchObject({
+      collection: { coverFileName: holiday.fileName },
+    })
+  })
 })

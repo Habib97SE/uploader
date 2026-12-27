@@ -44,6 +44,7 @@ function toSummary(
   return {
     id: row.id,
     fileName: row.file_name,
+    collectionId: null,
     createdAt: row.created_at,
     expiresAt: row.expires_at,
     pinRequired: Boolean(row.pin_hash),
@@ -133,6 +134,7 @@ export async function createShare(input: {
   return {
     id,
     fileName,
+    collectionId: null,
     createdAt,
     expiresAt,
     pinRequired: Boolean(pin),
@@ -151,12 +153,24 @@ export async function revokeShare(idValue: string) {
     sql: "SELECT id, revoked_at FROM file_shares WHERE id = ?",
     args: [id],
   })
-  if (existing.rows.length === 0) {
+  if (existing.rows.length > 0) {
+    await db.execute({
+      sql: "UPDATE file_shares SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL",
+      args: [Date.now(), id],
+    })
+    return
+  }
+
+  const collectionShare = await db.execute({
+    sql: "SELECT id, revoked_at FROM collection_shares WHERE id = ?",
+    args: [id],
+  })
+  if (collectionShare.rows.length === 0) {
     throw new ShareError("Share link not found", 404)
   }
 
   await db.execute({
-    sql: "UPDATE file_shares SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL",
+    sql: "UPDATE collection_shares SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL",
     args: [Date.now(), id],
   })
 }

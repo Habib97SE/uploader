@@ -2,10 +2,10 @@
 
 Two stores are used:
 
-1. **libSQL / SQLite (Turso)** — authentication and session state, plus virtual collection membership, share-link hashes, optional share PINs, and share access logs.
+1. **libSQL / SQLite (Turso)** — authentication and session state, plus virtual collection membership, optional collection covers, share-link hashes, optional share PINs, and share access logs.
 2. **Backblaze B2** — photo and video objects plus capture timestamps.
 
-There is no ORM and no checked-in migration folder. `getAuthDb()` runs `CREATE TABLE IF NOT EXISTS` on first use, then adds missing share columns on existing databases.
+There is no ORM and no checked-in migration folder. `getAuthDb()` runs `CREATE TABLE IF NOT EXISTS` on first use, then adds missing share or collection columns on existing databases.
 
 ## Connection
 
@@ -138,10 +138,11 @@ Virtual folders. B2 object keys are stored as membership; files themselves stay 
 | `id` | TEXT | PRIMARY KEY |
 | `name` | TEXT | NOT NULL |
 | `name_key` | TEXT | NOT NULL UNIQUE (lowercase name) |
+| `cover_file_name` | TEXT | nullable B2 object key chosen as the folder cover |
 | `created_at` | INTEGER | NOT NULL |
 | `updated_at` | INTEGER | NOT NULL |
 
-Names are trimmed, 1–60 characters, unique without regard to case.
+Names are trimmed, 1–60 characters, unique without regard to case. When `cover_file_name` is set and that key is still a current member in B2, folder tiles use it. Otherwise the tile uses the most recently added remaining member. Existing databases add `cover_file_name` on startup if the column is missing.
 
 ### `collection_items`
 
@@ -154,11 +155,11 @@ Names are trimmed, 1–60 characters, unique without regard to case.
 
 Primary key: `(collection_id, file_name)`. Index: `collection_items_file_name`.
 
-Reads join `file_name` to `storage.listFiles()`. Keys missing from B2 are hidden. Deleting a collection deletes membership rows only. Deleting gallery originals also deletes matching membership rows.
+Reads join `file_name` to `storage.listFiles()`. Keys missing from B2 are hidden. Deleting a collection deletes membership rows only. Deleting gallery originals also deletes matching membership rows and clears a matching cover key.
 
 ## Share schema
 
-Capability URLs for one file. The raw token is never stored ([ADR 0013](./adr/0013-share-links.md)). An optional PIN is stored only as a scrypt hash ([ADR 0016](./adr/0016-share-pin-and-access-log.md)).
+Capability URLs for one file or one collection. The raw token is never stored ([ADR 0013](./adr/0013-share-links.md), [ADR 0020](./adr/0020-collection-share-links.md)). An optional PIN is stored only as a scrypt hash ([ADR 0016](./adr/0016-share-pin-and-access-log.md)).
 
 ### `file_shares`
 
@@ -210,6 +211,24 @@ Index: `share_pin_attempts_ip` on `(ip, created_at)`. Unlock counts failures for
 
 On each check, rows older than 1 hour are deleted. Unlock is rejected after 5 failed attempts from one IP on that share in that window. A failed attempt is a wrong PIN, an empty PIN, a filled honeypot, or an invalid or too-new unlock challenge. A successful unlock is recorded and does not count toward the limit.
 
+### `collection_shares`
+
+| Column | Type | Constraints |
+| --- | --- | --- |
+| `id` | TEXT | PRIMARY KEY |
+| `token_hash` | TEXT | NOT NULL UNIQUE (SHA-256 hex of the URL token) |
+| `collection_id` | TEXT | NOT NULL |
+| `created_at` | INTEGER | NOT NULL |
+| `expires_at` | INTEGER | nullable (`NULL` means never) |
+| `revoked_at` | INTEGER | nullable |
+| `pin_hash` | TEXT | nullable scrypt hash; `NULL` means the link has no PIN |
+| `last_opened_at` | INTEGER | nullable |
+| `open_count` | INTEGER | NOT NULL DEFAULT 0 |
+
+Index: `collection_shares_collection_id`.
+
+A collection share uses the same expiry, PIN, unlock, and access-log rules as a file share. Opening `/s/<token>` lists the collection’s current members that still exist in B2. Media and thumbnails require `fileName` of a current member. Deleting the collection revokes active collection share rows. Access rows reuse `file_share_accesses`; PIN retries reuse `share_pin_attempts`.
+
 ## Relationships
 
 There are no foreign keys. Logical relationships:
@@ -224,8 +243,9 @@ auth_attempts       →  client IP
 collections         →  owner (implicit)
 collection_items    →  collections.id and B2 object key (not a SQL FK)
 file_shares         →  B2 object key (not a SQL FK)
-file_share_accesses →  file_shares.id (not a SQL FK)
-share_pin_attempts  →  file_shares.id (not a SQL FK)
+collection_shares   →  collections.id (not a SQL FK)
+file_share_accesses →  file_shares.id or collection_shares.id (not a SQL FK)
+share_pin_attempts  →  file_shares.id or collection_shares.id (not a SQL FK)
 ```
 
 SQLite PRIMARY KEY implies a unique index on each table’s key column. `share_pin_attempts_ip` supports the hourly per-IP unlock limit. For this single-owner workload the remaining tables are small. If `auth_attempts` grew without the TTL delete, an index on `(ip, created_at)` would be the next addition.
@@ -267,8 +287,8 @@ Download URL pattern used by the server:
 | Rule | Enforcement |
 | --- | --- |
 | Preview/download/delete/complete/share object keys cannot traverse paths | `isSafeObjectKey` |
-| Share tokens never stored in plaintext | SHA-256 hash in `file_shares.token_hash` |
-| Share PINs never stored in plaintext | scrypt hash in `file_shares.pin_hash` |
+| Share tokens never stored in plaintext | SHA-256 hash in `file_shares.token_hash` or `collection_shares.token_hash` |
+| Share PINs never stored in plaintext | scrypt hash in `file_shares.pin_hash` or `collection_shares.pin_hash` |
 | Complete keys must match dated upload pattern | `OBJECT_KEY` regex |
 | Uploaded size must match authorize size (simple) | `b2_get_file_info` |
 | Large finish name must match authorized key | complete handler |

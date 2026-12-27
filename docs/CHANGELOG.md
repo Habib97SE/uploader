@@ -30,6 +30,8 @@ Format: newest first. Dates are commit dates from the repository history.
 
 ### Added
 
+- Collection cover picker. The owner can choose which photo or video appears on a folder tile. If that file leaves the collection, the tile falls back to the most recently added remaining file.
+- Share a collection with one link. The owner creates a capability URL for a collection, with the same expiry, optional PIN, and access log as a file link. Visitors see the collection’s current members. The gallery and bucket stay private.
 - Gallery tiles, On this day, and collection covers load small private thumbnails as they near the viewport. The lightbox still opens the original photo or video.
 - Lightbox for gallery photos and videos. Opening a file stays on the gallery, with previous and next, keyboard arrows, and swipe. Closing returns to the same list, day, or collection.
 - Bulk collection and download for selected gallery files. After selecting photos or videos, Collection adds them to an existing or new collection, and Download saves one original or a zip of several originals.

@@ -12,6 +12,7 @@ import {
   getCollection,
   listCollections,
   renameCollection,
+  setCollectionCover,
 } from "@/features/collections/server/collections"
 import {
   addFilesToCollection,
@@ -88,10 +89,24 @@ export async function handleRenameCollection(request: Request, id: string) {
     if (unauthorized) return unauthorized
 
     const body = await readJson(request)
-    const collection = await renameCollection(id, body?.name)
+    const hasName = Boolean(body && "name" in body)
+    const hasCover = Boolean(body && "coverFileName" in body)
+    if (!hasName && !hasCover) {
+      throw new CollectionError("Enter a collection name up to 60 characters")
+    }
+
+    let collection = hasName
+      ? await renameCollection(id, body?.name)
+      : await getCollection(id)
+    if (hasCover) {
+      collection = await setCollectionCover(id, body?.coverFileName)
+    }
     return Response.json({ collection })
   } catch (error) {
-    return collectionErrorResponse(error, "Could not rename that collection")
+    return collectionErrorResponse(
+      error,
+      "Could not update that collection"
+    )
   }
 }
 

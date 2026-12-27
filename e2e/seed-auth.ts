@@ -69,6 +69,7 @@ export async function seedLoginDatabase() {
     await db.execute("DELETE FROM file_share_accesses")
     await db.execute("DELETE FROM share_pin_attempts")
     await db.execute("DELETE FROM file_shares")
+    await db.execute("DELETE FROM collection_shares")
   } catch {
     // The app creates this table on first request.
   }

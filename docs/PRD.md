@@ -23,7 +23,7 @@ Phone galleries fill quickly. Cloud photo products couple storage, identity, and
 
 **Primary user:** the gallery owner, typically on iPhone, also on desktop.
 
-**Out of scope users:** additional household members, administrators of a multi-tenant service. A person with a share link can view that one file until the link expires or is turned off.
+**Out of scope users:** additional household members, administrators of a multi-tenant service. A person with a share link can view that one file or collection until the link expires or is turned off.
 
 ## 4. User journeys
 
@@ -47,8 +47,8 @@ Phone galleries fill quickly. Cloud photo products couple storage, identity, and
 2. Sees counts, “On this day”, collection folders, and files grouped by capture day. Can search by name, filter by type and year, and switch between list and grid views.
 3. Sees small photo thumbnails as tiles near the viewport. Opens the file in a gallery lightbox through the authenticated preview proxy, which loads the original. Moves to the previous or next file with the controls, arrow keys, or a swipe, then closes back to the same list. Downloads the original from the file menu. Selects one or more files with the checkbox on each thumbnail, sees how many are selected, can clear the selection, add the selection to a collection, download the selection, and delete the selected originals after confirmation.
 4. Opens `/files/day/MM-DD` for that calendar day across years.
-5. Adds a photo or video to a named collection from the file menu, or adds the current selection to a collection, then opens that collection as a folder on Files.
-6. Creates a share link from the file menu, chooses an expiry, optionally sets a PIN, and copies the URL. Anyone with that URL can view the file until it expires or the owner turns the link off, after entering the PIN when one is set. The owner can see whether the link was opened.
+5. Adds a photo or video to a named collection from the file menu, or adds the current selection to a collection, then opens that collection as a folder on Files. The owner can choose which member appears as the folder cover, and can share the collection with one link.
+6. Creates a share link from the file menu, chooses an expiry, optionally sets a PIN, and copies the URL. Anyone with that URL can view the file until it expires or the owner turns the link off, after entering the PIN when one is set. The owner can see whether the link was opened. A collection share works the same way and shows the collection’s current members.
 
 ### 4.4 Device and recovery management
 
@@ -70,7 +70,7 @@ Phone galleries fill quickly. Cloud photo products couple storage, identity, and
 | F-AUTH-6 | Owner can add and remove passkeys with a passkey approval | Must |
 | F-AUTH-7 | Owner can sign out current session or all sessions | Must |
 | F-AUTH-8 | Auth endpoints are rate-limited (8 failures per IP per 15 minutes) | Must |
-| F-AUTH-9 | Unauthenticated page requests redirect to `/login`; unauthenticated APIs return 401, except public share pages, share media, and share PIN unlock | Must |
+| F-AUTH-9 | Unauthenticated page requests redirect to `/login`; unauthenticated APIs return 401, except public share pages, share media, share thumbnails, and share PIN unlock | Must |
 
 ### 5.2 Upload
 
@@ -102,8 +102,10 @@ Phone galleries fill quickly. Cloud photo products couple storage, identity, and
 | F-GAL-7 | Owner can create named collections and add gallery files to them | Must |
 | F-GAL-8 | Collections appear as folders on Files and never create B2 prefixes | Must |
 | F-GAL-9 | Owner can remove a file from a collection, rename a collection, or delete a collection without deleting media | Must |
+| F-GAL-21 | Owner can choose which collection member appears as the folder cover | Must |
 | F-GAL-10 | Owner can create a share link for one file with expiry of 1 day, 7 days, 30 days, 1 year, never, or a custom date and time | Must |
-| F-GAL-11 | Anyone with a valid share link can view that file without signing in; expired or turned-off links stop working | Must |
+| F-GAL-22 | Owner can create one share link for a collection; visitors see the current members without signing in or listing the gallery | Must |
+| F-GAL-11 | Anyone with a valid share link can view that file or collection without signing in; expired or turned-off links stop working | Must |
 | F-GAL-16 | Owner can optionally require a 4–8 digit PIN on a share link; visitors must enter it before the file is shown | Must |
 | F-GAL-18 | PIN unlock is protected against automated retries: signed challenge, honeypot, and 5 failed attempts per IP per share per hour | Must |
 | F-GAL-17 | Owner can see whether a share link was opened, when, and from which device and IP | Must |
@@ -142,6 +144,6 @@ Phone galleries fill quickly. Cloud photo products couple storage, identity, and
 
 ## 8. Acceptance (current release)
 
-- Owner can set up, sign in, upload photos/videos, browse in list or grid view, search and filter, preview in a lightbox, download an original, add selected files to a collection, download selected originals, delete selected originals, share a file, add a device, rotate codes, and sign out.
+- Owner can set up, sign in, upload photos/videos, browse in list or grid view, search and filter, preview in a lightbox, download an original, add selected files to a collection, choose a collection cover, download selected originals, delete selected originals, share a file or a collection, add a device, rotate codes, and sign out.
 - Signed-out visitors are redirected or receive 401, except when opening a valid share link.
 - Unit, component, and Playwright suites cover auth, upload authorization, listing, search and filters, collections, share links, and error states.

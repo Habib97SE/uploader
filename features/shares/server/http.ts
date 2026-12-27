@@ -11,6 +11,11 @@ import { AuthError } from "@/features/auth/server/errors"
 import { requestedByteRange } from "@/features/files/lib/range"
 import { streamedFileResponse } from "@/features/files/server/stream-file"
 import { downloadObject } from "@/features/files/server"
+import { streamThumb } from "@/features/files/server/thumb"
+import {
+  createCollectionShare,
+  listSharesForCollection,
+} from "@/features/shares/server/collection-shares"
 import {
   authorizeShareMedia,
   unlockPublicShare,
@@ -46,7 +51,14 @@ export async function handleListShares(request: Request) {
   if (unauthorized) return unauthorized
 
   try {
-    const fileName = new URL(request.url).searchParams.get("fileName")
+    const params = new URL(request.url).searchParams
+    const collectionId = params.get("collectionId")
+    if (collectionId) {
+      return Response.json({
+        shares: await listSharesForCollection(collectionId),
+      })
+    }
+    const fileName = params.get("fileName")
     return Response.json({ shares: await listSharesForFile(fileName) })
   } catch (error) {
     return shareErrorResponse(error, "Could not load share links")
@@ -60,12 +72,20 @@ export async function handleCreateShare(request: Request) {
     if (unauthorized) return unauthorized
 
     const body = await readJson(request)
-    const share = await createShare({
-      fileName: body?.fileName,
-      preset: body?.preset,
-      expiresAt: body?.expiresAt,
-      pin: body?.pin,
-    })
+    const share =
+      body?.collectionId != null
+        ? await createCollectionShare({
+            collectionId: body.collectionId,
+            preset: body?.preset,
+            expiresAt: body?.expiresAt,
+            pin: body?.pin,
+          })
+        : await createShare({
+            fileName: body?.fileName,
+            preset: body?.preset,
+            expiresAt: body?.expiresAt,
+            pin: body?.pin,
+          })
     return Response.json({ share }, { status: 201 })
   } catch (error) {
     return shareErrorResponse(error, "Could not create that share link")
@@ -149,5 +169,21 @@ export async function handleShareMedia(
   } catch (error) {
     console.error("Could not open that shared file", error)
     return Response.json({ error: "Could not open that file" }, { status: 500 })
+  }
+}
+
+export async function handleShareThumb(token: string, request: Request) {
+  try {
+    const access = await authorizeShareMedia(token, request)
+    if (access.status === "unavailable") return unavailableShare()
+    if (access.status === "locked") return lockedShare()
+
+    return streamThumb(request, access.share.fileName, "private, no-store")
+  } catch (error) {
+    console.error("Could not open that shared thumbnail", error)
+    return Response.json(
+      { error: "Could not make a thumbnail" },
+      { status: 500 }
+    )
   }
 }

@@ -46,7 +46,9 @@ e2e/files-delete.spec.ts Gallery bulk select, clear, and delete
 e2e/files-bulk.spec.ts   Gallery bulk add to a collection and download
 e2e/files-lightbox.spec.ts Gallery lightbox, next / previous, and close
 e2e/shares.spec.ts       Owner creates a share link, optional PIN, and access log
-e2e/auth/shares.spec.ts  Signed-out visitor opens a share link
+e2e/collection-cover.spec.ts  Owner chooses a collection cover
+e2e/collection-share.spec.ts  Owner shares a collection with one link
+e2e/auth/shares.spec.ts  Signed-out visitor opens a share link or a shared collection
 e2e/files-error.spec.ts  Listing failure
 e2e/mock-b2.mjs          Fake authorize, list, download, delete
 e2e/seed-auth.ts         Seeds login DB with a passkey + recovery code
@@ -65,8 +67,8 @@ Approximate coverage today: about 70 Vitest files and 10 Playwright specs (navig
 - **Auth:** config (production / Vercel rules), crypto, sessions and expiry, HTTP helpers, WebAuthn flows, rate limit, DAL, e2e bypass flags
 - **Upload:** authorize validation, simple vs large mode, complete verification, cancel, client queue concurrency, EXIF taken-at
 - **Files:** grouping, on-this-day, search and filters, preview and range requests, thumbnails and viewport-gated tiles, download, zip download, and delete routes, bulk select, lightbox next / previous / swipe, load error
-- **Collections:** name rules, membership overlay, collection APIs, bulk add, folder tiles, file menu
-- **Shares:** expiry presets, hashed tokens, optional PIN unlock, anti-bot challenge, 5 failed PIN attempts per IP per share per hour, public media without a session, access log after a successful open
+- **Collections:** name rules, membership overlay, chosen covers, collection APIs, bulk add, folder tiles, file menu
+- **Shares:** expiry presets, hashed tokens, optional PIN unlock, anti-bot challenge, 5 failed PIN attempts per IP per share per hour, public media without a session, collection shares that only expose current members, access log after a successful open
 - **Storage:** object keys, sanitization, B2 list mapping, auth cache retry
 - **Proxy:** public login/auth/share paths, redirect, API 401, bypass disabled in production
 
@@ -114,7 +116,7 @@ When `CI` is set, Playwright forbids `test.only`, retries twice, and uses the Gi
 4. Search by name and filter by type or year on Files.
 5. Opening a photo or video stays on the gallery in a lightbox. Previous, next, arrow keys, and swipe move through the listed files. Gallery tiles load thumbnail URLs, the lightbox still uses the original preview, a video preview can request a byte range, and Download original from the file menu saves the file.
 6. Hover a thumbnail, select files with the checkbox, confirm the selected count, add them to a collection, download them, clear with X, and delete a disposable test file.
-7. Create a share link, open it signed out, confirm the access log, try an optional PIN, then turn the link off.
+7. Choose a collection cover, create a share link for a file or a collection, open it signed out, confirm the access log, try an optional PIN, then turn the link off.
 8. `/security` lists the device.
 9. Sign out; preview, download, and delete URLs return 401.
 

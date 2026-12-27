@@ -20,6 +20,7 @@ import {
   listItemRows,
   loadCatalog,
   requireCollectionId,
+  requireFileName,
   summarizeCollection,
 } from "@/features/collections/server/rows"
 import type { StoredFile } from "@/features/files/lib/types"
@@ -54,7 +55,7 @@ export async function listCollections(
     : (await loadCatalog()).byName
 
   const collections = await db.execute(
-    "SELECT id, name, created_at, updated_at FROM collections ORDER BY updated_at DESC, name ASC"
+    "SELECT id, name, cover_file_name, created_at, updated_at FROM collections ORDER BY updated_at DESC, name ASC"
   )
   const items = await listItemRows()
   const itemsByCollection = new Map<string, typeof items>()
@@ -70,6 +71,10 @@ export async function listCollections(
       {
         id: asString(row.id),
         name: asString(row.name),
+        cover_file_name:
+          typeof row.cover_file_name === "string" && row.cover_file_name
+            ? row.cover_file_name
+            : null,
         created_at: asNumber(row.created_at),
         updated_at: asNumber(row.updated_at),
       },
@@ -142,17 +147,52 @@ export async function renameCollection(id: string, nameValue: unknown) {
   return getCollection(collectionId)
 }
 
+export async function setCollectionCover(id: string, coverFileNameValue: unknown) {
+  await io()
+  const collectionId = requireCollectionId(id)
+  await getCollectionRow(collectionId)
+
+  let coverFileName: string | null = null
+  if (coverFileNameValue != null && coverFileNameValue !== "") {
+    if (typeof coverFileNameValue !== "string") {
+      throw new CollectionError("That file is not in this collection", 404)
+    }
+    coverFileName = requireFileName(coverFileNameValue)
+    const [items, catalog] = await Promise.all([
+      listItemRows(collectionId),
+      loadCatalog(),
+    ])
+    const inCollection = items.some((item) => item.file_name === coverFileName)
+    if (!inCollection || !catalog.byName.has(coverFileName)) {
+      throw new CollectionError("That file is not in this collection", 404)
+    }
+  }
+
+  const db = await getDb()
+  await db.execute({
+    sql: "UPDATE collections SET cover_file_name = ?, updated_at = ? WHERE id = ?",
+    args: [coverFileName, Date.now(), collectionId],
+  })
+
+  return getCollection(collectionId)
+}
+
 export async function deleteCollection(id: string) {
   await io()
   const collectionId = requireCollectionId(id)
   await getCollectionRow(collectionId)
   const db = await getDb()
+  const now = Date.now()
 
   await db.batch(
     [
       {
         sql: "DELETE FROM collection_items WHERE collection_id = ?",
         args: [collectionId],
+      },
+      {
+        sql: "UPDATE collection_shares SET revoked_at = ? WHERE collection_id = ? AND revoked_at IS NULL",
+        args: [now, collectionId],
       },
       {
         sql: "DELETE FROM collections WHERE id = ?",

@@ -12,8 +12,13 @@ import { getDb } from "@/lib/db"
 export type CollectionRow = {
   id: string
   name: string
+  cover_file_name: string | null
   created_at: number
   updated_at: number
+}
+
+function asNullableString(value: unknown) {
+  return typeof value === "string" && value ? value : null
 }
 
 export type ItemRow = {
@@ -67,7 +72,7 @@ export function requireCollectionId(value: string) {
 export async function getCollectionRow(id: string) {
   const db = await getDb()
   const result = await db.execute({
-    sql: "SELECT id, name, created_at, updated_at FROM collections WHERE id = ?",
+    sql: "SELECT id, name, cover_file_name, created_at, updated_at FROM collections WHERE id = ?",
     args: [id],
   })
   const row = result.rows[0]
@@ -77,6 +82,7 @@ export async function getCollectionRow(id: string) {
   return {
     id: asString(row.id),
     name: asString(row.name),
+    cover_file_name: asNullableString(row.cover_file_name),
     created_at: asNumber(row.created_at),
     updated_at: asNumber(row.updated_at),
   } satisfies CollectionRow
@@ -107,11 +113,16 @@ export function summarizeCollection(
   catalog: Map<string, StoredFile>
 ): CollectionSummary {
   const present = items.filter((item) => catalog.has(item.file_name))
+  const chosenCover =
+    row.cover_file_name &&
+    present.some((item) => item.file_name === row.cover_file_name)
+      ? row.cover_file_name
+      : null
   return {
     id: row.id,
     name: row.name,
     itemCount: present.length,
-    coverFileName: present[0]?.file_name ?? null,
+    coverFileName: chosenCover ?? present[0]?.file_name ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }

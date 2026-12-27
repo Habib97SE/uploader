@@ -12,5 +12,6 @@ export {
   handleListShares,
   handleRevokeShare,
   handleShareMedia,
+  handleShareThumb,
   handleUnlockShare,
 } from "@/features/shares/server/http"

@@ -59,6 +59,9 @@ beforeEach(async () => {
       "DELETE FROM file_share_accesses",
       "DELETE FROM share_pin_attempts",
       "DELETE FROM file_shares",
+      "DELETE FROM collection_shares",
+      "DELETE FROM collection_items",
+      "DELETE FROM collections",
     ],
     "write"
   )
@@ -272,5 +275,72 @@ describe("shares API", () => {
     )
     expect(media.status).toBe(200)
     await expect(media.text()).resolves.toBe("image-bytes")
+  })
+
+  test("creates a collection share and streams only member files", async () => {
+    const { POST: createCollection } = await import(
+      "@/app/api/collections/route"
+    )
+    const createdCollection = await createCollection(
+      jsonRequest("http://localhost:3000/api/collections", "POST", {
+        name: "Trip",
+      })
+    )
+    const { collection } = (await createdCollection.json()) as {
+      collection: { id: string }
+    }
+    const { POST: addItem } = await import(
+      "@/app/api/collections/[id]/items/route"
+    )
+    await addItem(
+      jsonRequest(
+        `http://localhost:3000/api/collections/${collection.id}/items`,
+        "POST",
+        { fileName: holiday.fileName }
+      ),
+      { params: Promise.resolve({ id: collection.id }) }
+    )
+
+    const { POST } = await import("@/app/api/shares/route")
+    const created = await POST(
+      jsonRequest("http://localhost:3000/api/shares", "POST", {
+        collectionId: collection.id,
+        preset: "1d",
+      })
+    )
+    expect(created.status).toBe(201)
+    const { share } = (await created.json()) as {
+      share: { path: string; collectionId: string }
+    }
+    expect(share.collectionId).toBe(collection.id)
+    const token = share.path.slice("/s/".length)
+
+    downloadObject.mockResolvedValue(
+      new Response("image-bytes", {
+        status: 200,
+        headers: { "content-type": "image/jpeg" },
+      })
+    )
+
+    requireApiSession.mockResolvedValue(
+      Response.json({ error: "Sign in required" }, { status: 401 })
+    )
+    const { GET } = await import("@/app/api/shares/[id]/media/route")
+    const media = await GET(
+      new Request(
+        `http://localhost:3000/api/shares/${token}/media?fileName=${encodeURIComponent(holiday.fileName)}`
+      ),
+      { params: Promise.resolve({ id: token }) }
+    )
+    expect(media.status).toBe(200)
+    await expect(media.text()).resolves.toBe("image-bytes")
+
+    const outsider = await GET(
+      new Request(
+        `http://localhost:3000/api/shares/${token}/media?fileName=${encodeURIComponent("2024-06-16/1-clip.mp4")}`
+      ),
+      { params: Promise.resolve({ id: token }) }
+    )
+    expect(outsider.status).toBe(404)
   })
 })

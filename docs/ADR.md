@@ -15,12 +15,14 @@ Decisions that shaped Gallery backup. Individual records live in [`docs/adr/`](.
 | [0009](./adr/0009-e2e-auth-bypass.md) | Local-only e2e auth bypass | Accepted (amended by 0015) |
 | [0010](./adr/0010-ci-gated-vercel-deploys.md) | CI-gated Vercel deployments | Accepted |
 | [0011](./adr/0011-nonce-csp.md) | Nonce-based script policy | Accepted |
-| [0012](./adr/0012-collection-overlay.md) | Collection overlay metadata in Turso | Accepted |
-| [0013](./adr/0013-share-links.md) | Capability share links | Accepted (amended by 0016) |
+| [0012](./adr/0012-collection-overlay.md) | Collection overlay metadata in Turso | Accepted (amended by 0019) |
+| [0013](./adr/0013-share-links.md) | Capability share links | Accepted (amended by 0016 and 0020) |
 | [0014](./adr/0014-bucket-storage-interface.md) | Bucket storage behind a shared provider interface | Accepted |
 | [0015](./adr/0015-development-auth-bypass.md) | Skip auth during local development | Accepted |
 | [0016](./adr/0016-share-pin-and-access-log.md) | Optional share PIN and access log | Accepted (amended by 0017) |
 | [0017](./adr/0017-share-pin-anti-bot.md) | Share PIN anti-bot and hourly IP retry limit | Accepted |
 | [0018](./adr/0018-gallery-thumbnails.md) | Authenticated gallery thumbnails | Accepted |
+| [0019](./adr/0019-collection-cover.md) | Collection cover picker | Accepted |
+| [0020](./adr/0020-collection-share-links.md) | Collection capability share links | Accepted |
 
 New ADRs should use the next number, keep this index in sync, and record context, decision, and consequences.

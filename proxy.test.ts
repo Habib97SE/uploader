@@ -61,6 +61,13 @@ describe("proxy", () => {
         )
       ).status
     ).toBe(200)
+    expect(
+      proxy(
+        requestFor(
+          "/api/shares/abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG/thumb?fileName=2024-06-15%2F1-holiday.jpg"
+        )
+      ).status
+    ).toBe(200)
   })
 
   test("still requires a session to create share links", async () => {

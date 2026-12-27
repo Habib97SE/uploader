@@ -127,6 +127,48 @@ describe("collections store", () => {
     })
   })
 
+  test("uses a chosen cover and falls back when that file leaves the collection", async () => {
+    const clip: StoredFile = {
+      fileId: "clip-1",
+      fileName: "2024-06-16/1-clip.mp4",
+      contentType: "video/mp4",
+      contentLength: 4096,
+      uploadedAt: 2,
+      takenAt: 2,
+    }
+    listFiles.mockResolvedValue([holiday, clip])
+
+    const {
+      addFilesToCollection,
+      createCollection,
+      listCollections,
+      removeFileFromCollection,
+      setCollectionCover,
+    } = await import("@/features/collections/server")
+
+    const created = await createCollection("Trip")
+    await addFilesToCollection(created.id, [holiday.fileName, clip.fileName])
+
+    const chosen = await setCollectionCover(created.id, holiday.fileName)
+    expect(chosen.coverFileName).toBe(holiday.fileName)
+
+    const listed = await listCollections([holiday, clip])
+    expect(listed[0]?.coverFileName).toBe(holiday.fileName)
+
+    await expect(
+      setCollectionCover(created.id, "2024-06-15/1-missing.jpg")
+    ).rejects.toMatchObject({
+      message: "That file is not in this collection",
+      status: 404,
+    })
+
+    const afterRemove = await removeFileFromCollection(
+      created.id,
+      holiday.fileName
+    )
+    expect(afterRemove.coverFileName).toBe(clip.fileName)
+  })
+
   test("adds several gallery files and reports full membership", async () => {
     const clip: StoredFile = {
       fileId: "clip-1",
