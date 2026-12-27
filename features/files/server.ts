@@ -12,6 +12,10 @@ export function listFiles() {
   return storage.listFiles()
 }
 
+export function listObjects() {
+  return storage.listObjects()
+}
+
 export function deleteFile(fileName: string, fileId: string) {
   return storage.deleteFile(fileName, fileId)
 }

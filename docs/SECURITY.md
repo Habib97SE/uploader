@@ -55,7 +55,7 @@ There is one principal: the owner. Any valid session may:
 
 There is no per-file ACL for the signed-in owner. Protecting the session is equivalent to protecting the archive.
 
-The owner can mint a capability URL for one object or one collection. The raw token exists only in that URL. Turso stores a SHA-256 hash. Anyone with a valid, unexpired, unrevoked token can view that file, or the current members of that collection, unless the owner also set a PIN. A collection share cannot fetch a file that is not a current member. The PIN is stored as a scrypt hash. A successful unlock sets an HTTP-only cookie for that share. Listing the gallery still requires a session.
+The owner can mint a capability URL for one object or one collection. The raw token exists only in that URL. Turso stores a SHA-256 hash. Anyone with a valid, unexpired, unrevoked token can view that file, or the current members of that collection, unless the owner also set a PIN. A collection share cannot fetch a file that is not a current member. Share pages resolve those members and stream media or thumbnails after the token check, without a visitor session. The PIN is stored as a scrypt hash. A successful unlock sets an HTTP-only cookie for that share. Listing the gallery still requires a session.
 
 Unauthenticated access:
 

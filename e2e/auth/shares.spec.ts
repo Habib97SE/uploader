@@ -138,6 +138,11 @@ test("lets a signed-out visitor open a shared collection without unlocking the g
   )
   expect(media.ok()).toBeTruthy()
 
+  const thumb = await visitor.request.get(
+    `${body.share.path.replace("/s/", "/api/shares/")}/thumb?fileName=${encodeURIComponent(HOLIDAY_FILE)}`
+  )
+  expect(thumb.ok()).toBeTruthy()
+
   const outsider = await visitor.request.get(
     `${body.share.path.replace("/s/", "/api/shares/")}/media?fileName=${encodeURIComponent("2024-06-16/1-clip.mp4")}`
   )

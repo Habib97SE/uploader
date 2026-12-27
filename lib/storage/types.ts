@@ -50,6 +50,7 @@ export type LargeUploadRequest = {
 export interface BucketStorage {
   getDisplayName(): string
   listFiles(): Promise<StoredFile[]>
+  listObjects(): Promise<StoredFile[]>
   downloadObject(fileName: string, range?: string | null): Promise<Response>
   downloadFile(fileName: string, range?: string | null): Promise<Response>
   deleteFile(fileName: string, fileId: string): Promise<void>

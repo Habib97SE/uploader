@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest"
 import { clearThumbCache } from "@/features/files/server/thumb"
 
 const requireApiSession = vi.fn()
-const downloadFile = vi.fn()
+const downloadObject = vi.fn()
 
 const JPEG = Buffer.from(
   "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=",
@@ -19,13 +19,13 @@ vi.mock("@/features/files/server", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/features/files/server")>()
   return {
     ...actual,
-    downloadFile: (...args: unknown[]) => downloadFile(...args),
+    downloadObject: (...args: unknown[]) => downloadObject(...args),
   }
 })
 
 beforeEach(() => {
   requireApiSession.mockReset()
-  downloadFile.mockReset()
+  downloadObject.mockReset()
   requireApiSession.mockResolvedValue(null)
   clearThumbCache()
 })
@@ -44,7 +44,7 @@ describe("GET /api/files/thumb", () => {
     )
 
     expect(response.status).toBe(401)
-    expect(downloadFile).not.toHaveBeenCalled()
+    expect(downloadObject).not.toHaveBeenCalled()
   })
 
   test("returns 400 for a missing or unsafe file name", async () => {
@@ -61,11 +61,11 @@ describe("GET /api/files/thumb", () => {
     )
     expect(unsafe.status).toBe(400)
     await expect(unsafe.json()).resolves.toEqual({ error: "Missing file name" })
-    expect(downloadFile).not.toHaveBeenCalled()
+    expect(downloadObject).not.toHaveBeenCalled()
   })
 
   test("returns 404 when Backblaze cannot find the file", async () => {
-    downloadFile.mockResolvedValue(new Response("missing", { status: 404 }))
+    downloadObject.mockResolvedValue(new Response("missing", { status: 404 }))
     const { GET } = await import("@/app/api/files/thumb/route")
 
     const response = await GET(
@@ -81,7 +81,7 @@ describe("GET /api/files/thumb", () => {
   })
 
   test("returns a cached private JPEG thumbnail for a photo", async () => {
-    downloadFile.mockResolvedValue(
+    downloadObject.mockResolvedValue(
       new Response(JPEG, {
         status: 200,
         headers: {
@@ -105,18 +105,18 @@ describe("GET /api/files/thumb", () => {
     expect(body.byteLength).toBeGreaterThan(0)
     expect(body.subarray(0, 2)).toEqual(Buffer.from([0xff, 0xd8]))
 
-    downloadFile.mockClear()
+    downloadObject.mockClear()
     const cached = await GET(
       new Request(
         "http://localhost:3000/api/files/thumb?fileName=2024-06-15/1-holiday.jpg"
       )
     )
     expect(cached.status).toBe(200)
-    expect(downloadFile).not.toHaveBeenCalled()
+    expect(downloadObject).not.toHaveBeenCalled()
   })
 
   test("returns 415 for a video", async () => {
-    downloadFile.mockResolvedValue(
+    downloadObject.mockResolvedValue(
       new Response("clip-bytes", {
         status: 200,
         headers: { "content-type": "video/mp4" },

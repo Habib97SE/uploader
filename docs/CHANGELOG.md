@@ -28,6 +28,10 @@ Format: newest first. Dates are commit dates from the repository history.
 
 - Gallery checkboxes and grid menus appear when hovering a photo or video, with no chip background. A white outline and drop shadow keep them visible on light and dark media. Selected checkboxes stay visible. Touch devices keep the controls available.
 
+### Fixed
+
+- A signed-out visitor can open a collection share link. Resolving current members and share thumbnails no longer requires a gallery session.
+
 ### Added
 
 - Collection cover picker. The owner can choose which photo or video appears on a folder tile. If that file leaves the collection, the tile falls back to the most recently added remaining file.

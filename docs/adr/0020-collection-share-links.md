@@ -15,7 +15,7 @@ Keep the bucket private. A collection share is the same kind of unguessable capa
 - The owner creates a link for one collection and chooses the same expiry and optional PIN as a file link.
 - Turso stores the token hash in `collection_shares`, plus the collection id, timestamps, and optional PIN hash. Access logs and PIN retries reuse the existing share tables.
 - `/s/<token>` shows the collection’s current members that still exist in B2. Adding or removing files in the collection changes what the link shows. Deleting the collection revokes the link.
-- Media streams through `/api/shares/<token>/media?fileName=` only when that key is a current member. Photo tiles use `/api/shares/<token>/thumb?fileName=` with the same membership check.
+- Media streams through `/api/shares/<token>/media?fileName=` only when that key is a current member. Photo tiles use `/api/shares/<token>/thumb?fileName=` with the same membership check. Those reads use the session-free bucket helpers, because a visitor has a share token and no gallery session.
 - The rest of the gallery stays behind the session gate. This is not a public album.
 
 Expired, revoked, unknown, or malformed tokens all show the same unavailable state.

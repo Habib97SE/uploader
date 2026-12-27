@@ -23,7 +23,7 @@ import {
   newShareId,
   newShareToken,
 } from "@/features/shares/server/tokens"
-import { listFiles } from "@/features/files/server"
+import { listObjects } from "@/features/files/server"
 import type { StoredFile } from "@/features/files/lib/types"
 import { getDb } from "@/lib/db"
 
@@ -95,7 +95,7 @@ export async function currentCollectionShareFiles(
   collectionId: string,
   catalogFiles?: StoredFile[]
 ): Promise<StoredFile[]> {
-  const files = catalogFiles ?? (await listFiles())
+  const files = catalogFiles ?? (await listObjects())
   const catalog = new Map(files.map((file) => [file.fileName, file]))
   const items = await listItemRows(collectionId)
   return items

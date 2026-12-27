@@ -29,10 +29,11 @@ const clip: StoredFile = {
   takenAt: 2,
 }
 
-const listFiles = vi.fn()
+const listObjects = vi.fn()
 
 vi.mock("@/features/files/server", () => ({
-  listFiles: (...args: unknown[]) => listFiles(...args),
+  listFiles: (...args: unknown[]) => listObjects(...args),
+  listObjects: (...args: unknown[]) => listObjects(...args),
 }))
 
 let tempDir = ""
@@ -49,8 +50,8 @@ afterAll(async () => {
 })
 
 beforeEach(async () => {
-  listFiles.mockReset()
-  listFiles.mockResolvedValue([holiday, clip])
+  listObjects.mockReset()
+  listObjects.mockResolvedValue([holiday, clip])
   const { getDb } = await import("@/lib/db")
   const db = await getDb()
   await db.batch(

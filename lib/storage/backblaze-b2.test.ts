@@ -208,6 +208,25 @@ describe("listFiles", () => {
   })
 })
 
+describe("listObjects", () => {
+  test("lists the bucket without a gallery session", async () => {
+    requireSession.mockRejectedValue(new Error("NEXT_REDIRECT"))
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (String(url).includes("b2_authorize_account")) {
+          return authorizeResponse()
+        }
+        return jsonResponse({ files: [], nextFileName: null })
+      })
+    )
+    const storage = await createStorage()
+
+    await expect(storage.listObjects()).resolves.toEqual([])
+    expect(requireSession).not.toHaveBeenCalled()
+  })
+})
+
 describe("downloadFile", () => {
   test("requires a session and rejects unsafe keys", async () => {
     const fetchMock = vi.fn()

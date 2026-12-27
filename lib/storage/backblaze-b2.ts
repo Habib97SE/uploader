@@ -94,6 +94,10 @@ export class BackblazeB2Storage implements BucketStorage {
 
   async listFiles(): Promise<StoredFile[]> {
     await requireSession()
+    return this.listObjects()
+  }
+
+  async listObjects(): Promise<StoredFile[]> {
     let startFileName: string | undefined
     const files: StoredFile[] = []
 

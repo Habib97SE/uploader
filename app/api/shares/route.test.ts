@@ -21,6 +21,7 @@ vi.mock("@/features/auth/server/dal", () => ({
 
 vi.mock("@/features/files/server", () => ({
   listFiles: (...args: unknown[]) => listFiles(...args),
+  listObjects: (...args: unknown[]) => listFiles(...args),
   downloadObject: (...args: unknown[]) => downloadObject(...args),
 }))
 

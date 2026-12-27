@@ -5,7 +5,7 @@ import { createHash } from "node:crypto"
 import sharp from "sharp"
 
 import { requireApiSession } from "@/features/auth/server/dal"
-import { downloadFile, isSafeObjectKey } from "@/features/files/server"
+import { downloadObject, isSafeObjectKey } from "@/features/files/server"
 import { isImageMedia } from "@/lib/media"
 
 export const THUMB_MAX_EDGE = 480
@@ -97,7 +97,7 @@ async function loadThumb(fileName: string) {
   if (pending) return pending
 
   const task = (async () => {
-    const upstream = await downloadFile(fileName)
+    const upstream = await downloadObject(fileName)
 
     if (upstream.status === 404) {
       await drain(upstream)
