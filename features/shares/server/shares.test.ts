@@ -160,18 +160,49 @@ describe("share store", () => {
     const stored = await db.execute("SELECT pin_hash FROM file_shares")
     expect(stored.rows[0]?.pin_hash).not.toBe("2468")
 
+    const { createShareUnlockChallenge } = await import(
+      "@/features/shares/server/bot"
+    )
+    const challenge = createShareUnlockChallenge(created.id, Date.now() - 1000)
+
     await expect(
       unlockPublicShare({
         token,
         pin: "0000",
+        challenge,
+        website: "",
         ip: "203.0.113.10",
         userAgent: "iPhone",
       })
     ).rejects.toMatchObject({ message: "That PIN is not correct" })
 
+    await expect(
+      unlockPublicShare({
+        token,
+        pin: "2468",
+        challenge: "not-a-challenge",
+        website: "",
+        ip: "203.0.113.10",
+        userAgent: "iPhone",
+      })
+    ).rejects.toMatchObject({ message: "Could not verify that request" })
+
+    await expect(
+      unlockPublicShare({
+        token,
+        pin: "2468",
+        challenge,
+        website: "https://spam.example",
+        ip: "203.0.113.10",
+        userAgent: "iPhone",
+      })
+    ).rejects.toMatchObject({ message: "Could not verify that request" })
+
     const unlocked = await unlockPublicShare({
       token,
       pin: "2468",
+      challenge,
+      website: "",
       ip: "203.0.113.10",
       userAgent: "iPhone",
     })
@@ -179,6 +210,62 @@ describe("share store", () => {
     await expect(resolvePublicShare(token, cookieValue)).resolves.toMatchObject({
       fileName: holiday.fileName,
     })
+  })
+
+  test("limits PIN retries to five per IP per hour", async () => {
+    const { createShare } = await import("@/features/shares/server/shares")
+    const { unlockPublicShare } = await import(
+      "@/features/shares/server/public"
+    )
+    const { createShareUnlockChallenge } = await import(
+      "@/features/shares/server/bot"
+    )
+
+    const created = await createShare({
+      fileName: holiday.fileName,
+      preset: "7d",
+      pin: "2468",
+    })
+    const token = created.path.slice("/s/".length)
+    const challenge = createShareUnlockChallenge(created.id, Date.now() - 1000)
+
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      await expect(
+        unlockPublicShare({
+          token,
+          pin: "0000",
+          challenge,
+          website: "",
+          ip: "198.51.100.20",
+          userAgent: "bot",
+        })
+      ).rejects.toMatchObject({ message: "That PIN is not correct" })
+    }
+
+    await expect(
+      unlockPublicShare({
+        token,
+        pin: "2468",
+        challenge,
+        website: "",
+        ip: "198.51.100.20",
+        userAgent: "bot",
+      })
+    ).rejects.toMatchObject({
+      message: "Too many PIN attempts. Try again later.",
+      status: 429,
+    })
+
+    await expect(
+      unlockPublicShare({
+        token,
+        pin: "2468",
+        challenge,
+        website: "",
+        ip: "198.51.100.21",
+        userAgent: "visitor",
+      })
+    ).resolves.toMatchObject({ cookie: expect.stringContaining("gallery_share_") })
   })
 
   test("records a successful open and lists it for the owner", async () => {

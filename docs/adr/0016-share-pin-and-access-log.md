@@ -1,6 +1,6 @@
 # ADR 0016: Optional share PIN and access log
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by [ADR 0017](./0017-share-pin-anti-bot.md))
 - **Date:** 2026-12-26
 - **Amends:** [ADR 0013](./0013-share-links.md)
 

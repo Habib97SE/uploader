@@ -22,6 +22,7 @@ Format: newest first. Dates are commit dates from the repository history.
 - The CI build step no longer receives `VERCEL_TOKEN`.
 - Share-link tokens are stored only as SHA-256 hashes. Public share pages and media require a valid, unexpired, unrevoked token.
 - Share PINs are stored only as scrypt hashes. PIN unlock is rate-limited, and PIN-protected media requires an unlock cookie.
+- PIN unlock now requires a signed challenge and an empty honeypot. Each IP may make 5 failed PIN or anti-bot attempts per hour.
 
 ### Changed
 
@@ -29,6 +30,7 @@ Format: newest first. Dates are commit dates from the repository history.
 
 ### Added
 
+- Bulk collection and download for selected gallery files. After selecting photos or videos, Collection adds them to an existing or new collection, and Download saves one original or a zip of several originals.
 - Optional PIN on a share link, plus an access log. Creating a link can require a 4–8 digit PIN. Visitors unlock `/s/<token>` before the file is shown. The share dialog lists whether each active link was opened, when, and from which device and IP.
 - Range-aware video preview. `/api/files/preview` and shared media honor `Range` requests, return `206` partial content with the full object size, and advertise `Accept-Ranges: bytes`, so a player can start, seek, and read duration without downloading the whole video through the app.
 - Delete objects from the gallery. Each file has a checkbox in the top-left corner. Selecting one or more shows how many are selected, an X button that clears the selection, and a Delete action that removes those originals from B2 after confirmation. Collection membership and active share links for deleted files are cleaned up.

@@ -68,6 +68,97 @@ describe("FilesSelection", () => {
     ).not.toBeChecked()
   })
 
+  test("adds the selected files to a collection", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.startsWith("/api/collections?")) {
+        return Response.json({
+          collections: [
+            { id: "col_12345678", name: "Trip", containsFile: false },
+          ],
+        })
+      }
+      return Response.json({ collection: { id: "col_12345678" } })
+    })
+    vi.stubGlobal("fetch", fetchMock)
+
+    render(
+      <FilesSelectionProvider>
+        <FileList
+          files={[
+            file(),
+            file({
+              fileId: "clip",
+              fileName: "2024-06-16/1-clip.mp4",
+              contentType: "video/mp4",
+            }),
+          ]}
+        />
+      </FilesSelectionProvider>
+    )
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select holiday.jpg" }))
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select clip.mp4" }))
+    fireEvent.click(screen.getByRole("button", { name: "Collection" }))
+
+    expect(
+      await screen.findByRole("heading", { name: "Add to collection" })
+    ).toBeInTheDocument()
+    fireEvent.click(await screen.findByRole("button", { name: "Trip" }))
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/collections/col_12345678/items",
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({
+            fileNames: [
+              "2024-06-15/1718452800000-holiday.jpg",
+              "2024-06-16/1-clip.mp4",
+            ],
+          }),
+        })
+      )
+    })
+    await waitFor(() => {
+      expect(refresh).toHaveBeenCalled()
+    })
+    expect(screen.queryByText("2 selected")).not.toBeInTheDocument()
+  })
+
+  test("downloads one selected original or a zip of several", () => {
+    render(
+      <FilesSelectionProvider>
+        <FileList
+          files={[
+            file(),
+            file({
+              fileId: "clip",
+              fileName: "2024-06-16/1-clip.mp4",
+              contentType: "video/mp4",
+            }),
+          ]}
+        />
+      </FilesSelectionProvider>
+    )
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select holiday.jpg" }))
+    expect(screen.getByRole("button", { name: "Download" })).toHaveAttribute(
+      "href",
+      "/api/files/download?fileName=2024-06-15%2F1718452800000-holiday.jpg"
+    )
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select clip.mp4" }))
+    expect(screen.getByRole("button", { name: "Download" })).toHaveAttribute(
+      "href",
+      "/api/files/download?fileName=2024-06-15%2F1718452800000-holiday.jpg&fileName=2024-06-16%2F1-clip.mp4"
+    )
+    expect(screen.getByRole("button", { name: "Download" })).toHaveAttribute(
+      "download",
+      "gallery-backup.zip"
+    )
+  })
+
   test("deletes the selected files after confirmation", async () => {
     const fetchMock = vi.fn().mockResolvedValue(Response.json({ deleted: 1 }))
     vi.stubGlobal("fetch", fetchMock)

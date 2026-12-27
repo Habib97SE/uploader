@@ -1,12 +1,23 @@
 import { requireApiSession } from "@/features/auth/server/dal"
-import { attachmentDisposition } from "@/features/files/lib/download"
+import {
+  attachmentDisposition,
+  namedAttachmentDisposition,
+  parseDownloadFileNames,
+} from "@/features/files/lib/download"
+import { ZIP_DOWNLOAD_NAME } from "@/features/files/lib/zip"
 import {
   normalizeContentRange,
   requestedByteRange,
   resolveByteRange,
   unsatisfiedContentRange,
 } from "@/features/files/lib/range"
-import { downloadFile, isSafeObjectKey } from "@/features/files/server"
+import {
+  downloadFile,
+  downloadObject,
+  isSafeObjectKey,
+  listFiles,
+} from "@/features/files/server"
+import { zipDownloadStream } from "@/features/files/server/zip"
 import { isInlineSafeType } from "@/lib/media"
 
 type StreamOptions = {
@@ -212,6 +223,55 @@ export async function streamOwnerFile(
       ranges: true,
       range,
     })
+  } catch (error) {
+    console.error("Could not open that file", error)
+    return Response.json({ error: "Could not open that file" }, { status: 500 })
+  }
+}
+
+export async function streamOwnerDownload(request: Request) {
+  const unauthorized = await requireApiSession()
+  if (unauthorized) return unauthorized
+
+  const requested = new URL(request.url).searchParams.getAll("fileName")
+  if (requested.length <= 1) {
+    return streamOwnerFile(request, "download")
+  }
+
+  const parsed = parseDownloadFileNames(requested)
+  if ("error" in parsed) {
+    return Response.json({ error: parsed.error }, { status: 400 })
+  }
+  if (parsed.fileNames.some((fileName) => !isSafeObjectKey(fileName))) {
+    return Response.json({ error: "Missing file name" }, { status: 400 })
+  }
+  if (parsed.fileNames.length === 1) {
+    return streamOwnerFile(request, "download")
+  }
+
+  try {
+    const catalog = await listFiles()
+    const present = new Set(catalog.map((file) => file.fileName))
+    if (parsed.fileNames.some((fileName) => !present.has(fileName))) {
+      return Response.json({ error: "Could not open that file" }, { status: 404 })
+    }
+
+    return new Response(
+      zipDownloadStream(
+        parsed.fileNames.map((fileName) => ({
+          name: fileName,
+          open: () => downloadObject(fileName),
+        }))
+      ),
+      {
+        status: 200,
+        headers: {
+          "Content-Type": "application/zip",
+          "Cache-Control": "private, no-store",
+          "Content-Disposition": namedAttachmentDisposition(ZIP_DOWNLOAD_NAME),
+        },
+      }
+    )
   } catch (error) {
     console.error("Could not open that file", error)
     return Response.json({ error: "Could not open that file" }, { status: 500 })

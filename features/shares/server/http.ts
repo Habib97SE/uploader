@@ -103,6 +103,8 @@ export async function handleUnlockShare(token: string, request: Request) {
     const unlocked = await unlockPublicShare({
       token,
       pin: body?.pin,
+      challenge: body?.challenge,
+      website: body?.website,
       ip: getRequestIp(request),
       userAgent: request.headers.get("user-agent"),
     })

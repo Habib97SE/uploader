@@ -137,6 +137,8 @@ async function migrate(db: Client) {
         created_at INTEGER NOT NULL,
         success INTEGER NOT NULL
       )`,
+      `CREATE INDEX IF NOT EXISTS share_pin_attempts_ip
+        ON share_pin_attempts (ip, created_at)`,
     ],
     "write"
   )

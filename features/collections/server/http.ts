@@ -7,15 +7,17 @@ import {
   jsonError,
 } from "@/features/auth/server/http"
 import {
-  addFileToCollection,
   createCollection,
   deleteCollection,
   getCollection,
-  listCollectionMembership,
   listCollections,
-  removeFileFromCollection,
   renameCollection,
 } from "@/features/collections/server/collections"
+import {
+  addFilesToCollection,
+  listCollectionMembership,
+  removeFileFromCollection,
+} from "@/features/collections/server/items"
 import { CollectionError } from "@/features/collections/server/errors"
 import { AuthError } from "@/features/auth/server/errors"
 
@@ -42,10 +44,10 @@ export async function handleListCollections(request: Request) {
   if (unauthorized) return unauthorized
 
   try {
-    const fileName = new URL(request.url).searchParams.get("fileName")
-    if (fileName) {
+    const fileNames = new URL(request.url).searchParams.getAll("fileName")
+    if (fileNames.length > 0) {
       return Response.json({
-        collections: await listCollectionMembership(fileName),
+        collections: await listCollectionMembership(fileNames),
       })
     }
     return Response.json({ collections: await listCollections() })
@@ -113,7 +115,10 @@ export async function handleAddCollectionItem(request: Request, id: string) {
     if (unauthorized) return unauthorized
 
     const body = await readJson(request)
-    const collection = await addFileToCollection(id, body?.fileName)
+    const collection = await addFilesToCollection(
+      id,
+      body?.fileNames ?? body?.fileName
+    )
     return Response.json({ collection })
   } catch (error) {
     return collectionErrorResponse(error, "Could not add that file")

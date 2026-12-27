@@ -27,5 +27,5 @@ export type PublicShare = {
 
 export type PublicShareView =
   | { status: "unavailable" }
-  | { status: "locked" }
+  | { status: "locked"; challenge: string }
   | ({ status: "open" } & PublicShare)

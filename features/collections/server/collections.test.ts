@@ -72,7 +72,7 @@ describe("collections store", () => {
       createCollection,
       getCollection,
       listCollections,
-    } = await import("@/features/collections/server/collections")
+    } = await import("@/features/collections/server")
 
     const created = await createCollection("Trip")
     await addFileToCollection(created.id, holiday.fileName)
@@ -89,7 +89,7 @@ describe("collections store", () => {
 
   test("rejects adding a file that is not in the gallery", async () => {
     const { addFileToCollection, createCollection } = await import(
-      "@/features/collections/server/collections"
+      "@/features/collections/server"
     )
     const created = await createCollection("Trip")
 
@@ -108,7 +108,7 @@ describe("collections store", () => {
       getCollection,
       removeFileFromCollection,
       renameCollection,
-    } = await import("@/features/collections/server/collections")
+    } = await import("@/features/collections/server")
 
     const created = await createCollection("Trip")
     await addFileToCollection(created.id, holiday.fileName)
@@ -125,5 +125,42 @@ describe("collections store", () => {
     await expect(getCollection(created.id, [holiday])).rejects.toMatchObject({
       status: 404,
     })
+  })
+
+  test("adds several gallery files and reports full membership", async () => {
+    const clip: StoredFile = {
+      fileId: "clip-1",
+      fileName: "2024-06-16/1-clip.mp4",
+      contentType: "video/mp4",
+      contentLength: 4096,
+      uploadedAt: 2,
+      takenAt: 2,
+    }
+    listFiles.mockResolvedValue([holiday, clip])
+
+    const {
+      addFilesToCollection,
+      createCollection,
+      getCollection,
+      listCollectionMembership,
+    } = await import("@/features/collections/server")
+
+    const created = await createCollection("Trip")
+    await addFilesToCollection(created.id, [holiday.fileName, clip.fileName])
+    await addFilesToCollection(created.id, [holiday.fileName, clip.fileName])
+
+    const detail = await getCollection(created.id, [holiday, clip])
+    expect(detail.fileNames.sort()).toEqual(
+      [clip.fileName, holiday.fileName].sort()
+    )
+
+    await expect(
+      listCollectionMembership([holiday.fileName, clip.fileName])
+    ).resolves.toEqual([
+      { id: created.id, name: "Trip", containsFile: true },
+    ])
+    await expect(listCollectionMembership(holiday.fileName)).resolves.toEqual([
+      { id: created.id, name: "Trip", containsFile: true },
+    ])
   })
 })

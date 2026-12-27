@@ -143,4 +143,55 @@ describe("collections API", () => {
     )
     expect(unsafe.status).toBe(400)
   })
+
+  test("adds several files to a collection", async () => {
+    const clip = {
+      ...holiday,
+      fileId: "clip-1",
+      fileName: "2024-06-16/1-clip.mp4",
+      contentType: "video/mp4",
+    }
+    listFiles.mockResolvedValue([holiday, clip])
+
+    const { POST } = await import("@/app/api/collections/route")
+    const created = await POST(
+      jsonRequest("http://localhost:3000/api/collections", "POST", {
+        name: "Trip",
+      })
+    )
+    const { collection } = (await created.json()) as {
+      collection: { id: string }
+    }
+
+    const { POST: addItem } = await import(
+      "@/app/api/collections/[id]/items/route"
+    )
+    const added = await addItem(
+      jsonRequest(
+        `http://localhost:3000/api/collections/${collection.id}/items`,
+        "POST",
+        { fileNames: [holiday.fileName, clip.fileName] }
+      ),
+      { params: Promise.resolve({ id: collection.id }) }
+    )
+    expect(added.status).toBe(200)
+    const body = (await added.json()) as {
+      collection: { fileNames: string[] }
+    }
+    expect(body.collection.fileNames.sort()).toEqual(
+      [clip.fileName, holiday.fileName].sort()
+    )
+
+    const { GET } = await import("@/app/api/collections/route")
+    const membership = await GET(
+      new Request(
+        `http://localhost:3000/api/collections?fileName=${encodeURIComponent(holiday.fileName)}&fileName=${encodeURIComponent(clip.fileName)}`
+      )
+    )
+    await expect(membership.json()).resolves.toEqual({
+      collections: [
+        { id: collection.id, name: "Trip", containsFile: true },
+      ],
+    })
+  })
 })

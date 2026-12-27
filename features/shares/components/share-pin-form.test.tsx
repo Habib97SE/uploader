@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { describe, expect, test, vi } from "vitest"
 
 const refresh = vi.fn()
+const agedChallenge = `${Date.now() - 1000}.testnonce.testmac`
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh }),
@@ -16,11 +17,17 @@ describe("SharePinForm", () => {
       "@/features/shares/components/share-pin-form"
     )
     render(
-      <SharePinForm token="abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG" />
+      <SharePinForm
+        token="abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG"
+        challenge={agedChallenge}
+      />
     )
 
     fireEvent.input(screen.getByLabelText("Share PIN"), {
       target: { value: "2468" },
+    })
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Unlock" })).toBeEnabled()
     })
     fireEvent.click(screen.getByRole("button", { name: "Unlock" }))
 
@@ -41,11 +48,17 @@ describe("SharePinForm", () => {
       "@/features/shares/components/share-pin-form"
     )
     render(
-      <SharePinForm token="abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG" />
+      <SharePinForm
+        token="abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG"
+        challenge={agedChallenge}
+      />
     )
 
     const input = screen.getByLabelText("Share PIN") as HTMLInputElement
     input.value = "2468"
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Unlock" })).toBeEnabled()
+    })
     fireEvent.click(screen.getByRole("button", { name: "Unlock" }))
 
     await waitFor(() => {
@@ -53,7 +66,11 @@ describe("SharePinForm", () => {
         "/api/shares/abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG/unlock",
         expect.objectContaining({
           method: "POST",
-          body: JSON.stringify({ pin: "2468" }),
+          body: JSON.stringify({
+            pin: "2468",
+            challenge: agedChallenge,
+            website: "",
+          }),
         })
       )
     })

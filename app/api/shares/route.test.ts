@@ -217,10 +217,14 @@ describe("shares API", () => {
     )
     expect(created.status).toBe(201)
     const { share } = (await created.json()) as {
-      share: { path: string; pinRequired: boolean }
+      share: { id: string; path: string; pinRequired: boolean }
     }
     expect(share.pinRequired).toBe(true)
     const token = share.path.slice("/s/".length)
+    const { createShareUnlockChallenge } = await import(
+      "@/features/shares/server/bot"
+    )
+    const challenge = createShareUnlockChallenge(share.id, Date.now() - 1000)
 
     const { GET } = await import("@/app/api/shares/[id]/media/route")
     const locked = await GET(
@@ -235,6 +239,8 @@ describe("shares API", () => {
     const wrong = await unlock(
       jsonRequest(`http://localhost:3000/api/shares/${token}/unlock`, "POST", {
         pin: "0000",
+        challenge,
+        website: "",
       }),
       { params: Promise.resolve({ id: token }) }
     )
@@ -243,6 +249,8 @@ describe("shares API", () => {
     const unlocked = await unlock(
       jsonRequest(`http://localhost:3000/api/shares/${token}/unlock`, "POST", {
         pin: "1357",
+        challenge,
+        website: "",
       }),
       { params: Promise.resolve({ id: token }) }
     )

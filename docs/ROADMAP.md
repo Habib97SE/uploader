@@ -25,7 +25,6 @@ Production deploys go through GitHub Actions, then Vercel. A failed audit or tes
 
 | Item | Why |
 | --- | --- |
-| Bulk select for collections and download | Adding many files to a collection or downloading them one by one is still slow |
 | Lightbox with next / previous and swipe | Opening a file leaves the gallery and opens a new tab |
 | Month, date-range, and sort controls | Search covers name, type, and year; browsing a long year still means scrolling |
 | Jump to a date | The month rail helps, but there is no calendar or date picker |

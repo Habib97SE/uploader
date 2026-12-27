@@ -18,31 +18,50 @@ import { collectionsFetch } from "@/features/collections/lib/client"
 import type { CollectionMembership } from "@/features/collections/lib/types"
 
 type AddToCollectionDialogProps = {
-  fileName: string
+  fileName?: string
+  fileNames?: string[]
   open: boolean
   onOpenChange: (open: boolean) => void
+  onAdded?: () => void
+}
+
+function selectedFileNames(fileName?: string, fileNames?: string[]) {
+  if (fileNames && fileNames.length > 0) return fileNames
+  return fileName ? [fileName] : []
+}
+
+function membershipUrl(fileNames: string[]) {
+  const params = new URLSearchParams()
+  for (const fileName of fileNames) {
+    params.append("fileName", fileName)
+  }
+  return `/api/collections?${params.toString()}`
 }
 
 export function AddToCollectionDialog({
   fileName,
+  fileNames,
   open,
   onOpenChange,
+  onAdded,
 }: AddToCollectionDialogProps) {
   const router = useRouter()
+  const selected = selectedFileNames(fileName, fileNames)
+  const selectedKey = selected.join("\0")
+  const names = selectedKey ? selectedKey.split("\0") : []
   const [collections, setCollections] = useState<CollectionMembership[]>([])
   const [name, setName] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
   const [loading, setLoading] = useState(true)
+  const many = names.length > 1
 
   useEffect(() => {
-    if (!open) return
+    if (!open || selectedKey.length === 0) return
 
     let cancelled = false
 
-    collectionsFetch(
-      `/api/collections?fileName=${encodeURIComponent(fileName)}`
-    )
+    collectionsFetch(membershipUrl(selectedKey.split("\0")))
       .then(async (response) => {
         const data = (await response.json()) as {
           collections: CollectionMembership[]
@@ -65,21 +84,36 @@ export function AddToCollectionDialog({
     return () => {
       cancelled = true
     }
-  }, [fileName, open])
+  }, [open, selectedKey])
+
+  async function addSelected(collectionId: string) {
+    await collectionsFetch(`/api/collections/${collectionId}/items`, {
+      method: "POST",
+      body: JSON.stringify(
+        names.length === 1 ? { fileName: names[0] } : { fileNames: names }
+      ),
+    })
+  }
+
+  async function finishAdd() {
+    onOpenChange(false)
+    onAdded?.()
+    router.refresh()
+  }
 
   async function addToCollection(collectionId: string) {
     setPending(true)
     setError(null)
     try {
-      await collectionsFetch(`/api/collections/${collectionId}/items`, {
-        method: "POST",
-        body: JSON.stringify({ fileName }),
-      })
-      onOpenChange(false)
-      router.refresh()
+      await addSelected(collectionId)
+      await finishAdd()
     } catch (caught) {
       setError(
-        caught instanceof Error ? caught.message : "Could not add that file"
+        caught instanceof Error
+          ? caught.message
+          : many
+            ? "Could not add those files"
+            : "Could not add that file"
       )
     } finally {
       setPending(false)
@@ -95,12 +129,8 @@ export function AddToCollectionDialog({
         body: JSON.stringify({ name }),
       })
       const data = (await created.json()) as { collection: { id: string } }
-      await collectionsFetch(`/api/collections/${data.collection.id}/items`, {
-        method: "POST",
-        body: JSON.stringify({ fileName }),
-      })
-      onOpenChange(false)
-      router.refresh()
+      await addSelected(data.collection.id)
+      await finishAdd()
     } catch (caught) {
       setError(
         caught instanceof Error
@@ -118,8 +148,9 @@ export function AddToCollectionDialog({
         <DialogHeader>
           <DialogTitle>Add to collection</DialogTitle>
           <DialogDescription>
-            Choose an existing collection or create a new one. This does not
-            move the file in storage.
+            {many
+              ? "Choose an existing collection or create a new one. This does not move the files in storage."
+              : "Choose an existing collection or create a new one. This does not move the file in storage."}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3">

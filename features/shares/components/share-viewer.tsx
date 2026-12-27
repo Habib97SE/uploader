@@ -23,7 +23,7 @@ export async function ShareViewer({ token }: ShareViewerProps) {
   }
 
   if (share.status === "locked") {
-    return <SharePinForm token={token} />
+    return <SharePinForm token={token} challenge={share.challenge} />
   }
 
   const label = displayFileName(share.fileName)

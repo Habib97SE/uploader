@@ -3,7 +3,10 @@ import { describe, expect, test } from "vitest"
 
 import {
   attachmentDisposition,
+  bulkDownloadUrl,
+  downloadFileName,
   downloadUrl,
+  parseDownloadFileNames,
 } from "@/features/files/lib/download"
 
 describe("downloadUrl", () => {
@@ -11,6 +14,40 @@ describe("downloadUrl", () => {
     expect(downloadUrl("2024-06-15/holiday photo.jpg")).toBe(
       "/api/files/download?fileName=2024-06-15%2Fholiday%20photo.jpg"
     )
+  })
+
+  test("builds a zip URL when several files are selected", () => {
+    expect(bulkDownloadUrl(["2024-06-15/1-holiday.jpg"])).toBe(
+      "/api/files/download?fileName=2024-06-15%2F1-holiday.jpg"
+    )
+    expect(
+      bulkDownloadUrl([
+        "2024-06-15/1-holiday.jpg",
+        "2024-06-16/1-clip.mp4",
+      ])
+    ).toBe(
+      "/api/files/download?fileName=2024-06-15%2F1-holiday.jpg&fileName=2024-06-16%2F1-clip.mp4"
+    )
+    expect(downloadFileName(["2024-06-15/1-holiday.jpg"])).toBe("holiday.jpg")
+    expect(
+      downloadFileName(["2024-06-15/1-holiday.jpg", "2024-06-16/1-clip.mp4"])
+    ).toBe("gallery-backup.zip")
+  })
+})
+
+describe("parseDownloadFileNames", () => {
+  test("requires at least one safe-looking name", () => {
+    expect(parseDownloadFileNames([])).toEqual({
+      error: "Select at least one file",
+    })
+    expect(
+      parseDownloadFileNames([
+        "2024-06-15/1-holiday.jpg",
+        "2024-06-16/1-clip.mp4",
+      ])
+    ).toEqual({
+      fileNames: ["2024-06-15/1-holiday.jpg", "2024-06-16/1-clip.mp4"],
+    })
   })
 })
 

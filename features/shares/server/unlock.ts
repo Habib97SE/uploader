@@ -8,9 +8,8 @@ import { getAuthDb } from "@/features/auth/server/db"
 import { ShareError } from "@/features/shares/server/errors"
 import { getDb } from "@/lib/db"
 
-const PIN_WINDOW_MS = 1000 * 60 * 15
-const MAX_PIN_FAILURES_PER_IP = 5
-const MAX_PIN_FAILURES_PER_SHARE = 12
+const PIN_WINDOW_MS = 1000 * 60 * 60
+const MAX_PIN_ATTEMPTS_PER_IP = 5
 const UNLOCK_TTL_MS = 1000 * 60 * 60 * 24 * 7
 
 export function shareUnlockCookieName(shareId: string) {
@@ -94,7 +93,7 @@ export function verifyShareUnlockCookie(
   return actual.length === expected.length && timingSafeEqual(actual, expected)
 }
 
-export async function assertSharePinAllowed(shareId: string, ip: string) {
+export async function assertSharePinAllowed(ip: string) {
   const db = await getDb()
   const since = Date.now() - PIN_WINDOW_MS
   await db.execute({
@@ -102,21 +101,13 @@ export async function assertSharePinAllowed(shareId: string, ip: string) {
     args: [since],
   })
 
-  const ipFailures = await db.execute({
+  const ipAttempts = await db.execute({
     sql: `SELECT COUNT(*) AS count FROM share_pin_attempts
-          WHERE share_id = ? AND ip = ? AND success = 0 AND created_at >= ?`,
-    args: [shareId, ip, since],
-  })
-  const shareFailures = await db.execute({
-    sql: `SELECT COUNT(*) AS count FROM share_pin_attempts
-          WHERE share_id = ? AND success = 0 AND created_at >= ?`,
-    args: [shareId, since],
+          WHERE ip = ? AND success = 0 AND created_at >= ?`,
+    args: [ip, since],
   })
 
-  if (
-    Number(ipFailures.rows[0]?.count ?? 0) >= MAX_PIN_FAILURES_PER_IP ||
-    Number(shareFailures.rows[0]?.count ?? 0) >= MAX_PIN_FAILURES_PER_SHARE
-  ) {
+  if (Number(ipAttempts.rows[0]?.count ?? 0) >= MAX_PIN_ATTEMPTS_PER_IP) {
     throw new ShareError("Too many PIN attempts. Try again later.", 429)
   }
 }

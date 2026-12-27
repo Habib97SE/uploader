@@ -19,6 +19,7 @@ Decisions that shaped Gallery backup. Individual records live in [`docs/adr/`](.
 | [0013](./adr/0013-share-links.md) | Capability share links | Accepted (amended by 0016) |
 | [0014](./adr/0014-bucket-storage-interface.md) | Bucket storage behind a shared provider interface | Accepted |
 | [0015](./adr/0015-development-auth-bypass.md) | Skip auth during local development | Accepted |
-| [0016](./adr/0016-share-pin-and-access-log.md) | Optional share PIN and access log | Accepted |
+| [0016](./adr/0016-share-pin-and-access-log.md) | Optional share PIN and access log | Accepted (amended by 0017) |
+| [0017](./adr/0017-share-pin-anti-bot.md) | Share PIN anti-bot and hourly IP retry limit | Accepted |
 
 New ADRs should use the next number, keep this index in sync, and record context, decision, and consequences.

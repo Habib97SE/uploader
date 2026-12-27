@@ -23,9 +23,14 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
+import { AddToCollectionDialog } from "@/features/collections/components/add-to-collection-dialog"
 import { filesFetch } from "@/features/files/lib/client"
 import { MAX_DELETE_FILES } from "@/features/files/lib/delete"
 import { displayFileName } from "@/features/files/lib/display"
+import {
+  bulkDownloadUrl,
+  downloadFileName,
+} from "@/features/files/lib/download"
 
 type FilesSelectionContextValue = {
   count: number
@@ -156,6 +161,8 @@ function FileSelectionBar({ selected }: { selected: string[] }) {
   const router = useRouter()
   const selection = useOptionalFilesSelection()
   const [confirmOpen, setConfirmOpen] = useState(false)
+  const [addOpen, setAddOpen] = useState(false)
+  const [dialogKey, setDialogKey] = useState(0)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const count = selected.length
@@ -191,31 +198,66 @@ function FileSelectionBar({ selected }: { selected: string[] }) {
   return (
     <>
       <div className="fixed inset-x-0 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-30 px-4 sm:bottom-4">
-        <div className="mx-auto flex max-w-3xl items-center gap-2 rounded-xl border bg-background/95 p-2 shadow-lg backdrop-blur-md">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="size-11 cursor-pointer touch-manipulation"
-            aria-label="Clear selection"
-            onClick={() => current.clear()}
-          >
-            <X className="size-5" />
-          </Button>
-          <p className="min-w-0 flex-1 text-sm font-medium">{label}</p>
-          <Button
-            type="button"
-            variant="destructive"
-            className="h-11 cursor-pointer px-4 touch-manipulation"
-            onClick={() => {
-              setError(null)
-              setConfirmOpen(true)
-            }}
-          >
-            Delete
-          </Button>
+        <div className="mx-auto flex max-w-3xl flex-col gap-2 rounded-xl border bg-background/95 p-2 shadow-lg backdrop-blur-md sm:flex-row sm:items-center">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="size-11 cursor-pointer touch-manipulation"
+              aria-label="Clear selection"
+              onClick={() => current.clear()}
+            >
+              <X className="size-5" />
+            </Button>
+            <p className="min-w-0 flex-1 text-sm font-medium">{label}</p>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11 flex-1 cursor-pointer px-3 touch-manipulation sm:flex-none"
+              onClick={() => {
+                setDialogKey((value) => value + 1)
+                setAddOpen(true)
+              }}
+            >
+              Collection
+            </Button>
+            <Button
+              variant="outline"
+              className="h-11 flex-1 cursor-pointer px-3 touch-manipulation sm:flex-none"
+              nativeButton={false}
+              render={
+                <a
+                  href={bulkDownloadUrl(selected)}
+                  download={downloadFileName(selected)}
+                />
+              }
+            >
+              Download
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              className="h-11 flex-1 cursor-pointer px-3 touch-manipulation sm:flex-none sm:px-4"
+              onClick={() => {
+                setError(null)
+                setConfirmOpen(true)
+              }}
+            >
+              Delete
+            </Button>
+          </div>
         </div>
       </div>
+      <AddToCollectionDialog
+        key={`add-${dialogKey}`}
+        fileNames={selected}
+        open={addOpen}
+        onOpenChange={setAddOpen}
+        onAdded={() => current.clear()}
+      />
       <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>

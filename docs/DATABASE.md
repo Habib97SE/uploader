@@ -206,7 +206,9 @@ A row is written when a visitor successfully opens `/s/<token>` (after the PIN, 
 | `created_at` | INTEGER | NOT NULL |
 | `success` | INTEGER | NOT NULL (0 or 1) |
 
-On each check, rows older than 15 minutes are deleted. Unlock is rejected after 5 failed PINs from one IP, or 12 failed PINs for that share, in the window.
+Index: `share_pin_attempts_ip` on `(ip, created_at)`.
+
+On each check, rows older than 1 hour are deleted. Unlock is rejected after 5 failed attempts from one IP in that window. A failed attempt is a wrong PIN, an empty PIN, a filled honeypot, or an invalid or too-new unlock challenge. A successful unlock is recorded and does not count toward the limit.
 
 ## Relationships
 
@@ -226,7 +228,7 @@ file_share_accesses →  file_shares.id (not a SQL FK)
 share_pin_attempts  →  file_shares.id (not a SQL FK)
 ```
 
-SQLite PRIMARY KEY implies a unique index on each table’s key column. No other indexes are declared. For this single-owner workload that is sufficient. If `auth_attempts` grew without the TTL delete, an index on `(ip, created_at)` would be the first addition.
+SQLite PRIMARY KEY implies a unique index on each table’s key column. `share_pin_attempts_ip` supports the hourly per-IP unlock limit. For this single-owner workload the remaining tables are small. If `auth_attempts` grew without the TTL delete, an index on `(ip, created_at)` would be the next addition.
 
 ## B2 object layout
 

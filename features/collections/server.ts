@@ -1,14 +1,17 @@
 export {
-  addFileToCollection,
   createCollection,
   deleteCollection,
-  filesInCollection,
   getCollection,
-  listCollectionMembership,
   listCollections,
-  removeFileFromCollection,
   renameCollection,
 } from "@/features/collections/server/collections"
+export {
+  addFileToCollection,
+  addFilesToCollection,
+  filesInCollection,
+  listCollectionMembership,
+  removeFileFromCollection,
+} from "@/features/collections/server/items"
 export {
   handleAddCollectionItem,
   handleCreateCollection,

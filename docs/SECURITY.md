@@ -100,7 +100,7 @@ Metadata sets `robots: noindex, nofollow`.
 - Size capped at 10 GiB.
 - Object keys generated server-side; complete checks the dated key pattern.
 - Preview and download reject path traversal (`..`, `\`, leading `/`, length).
-- Original downloads require a session and are sent as attachments with the display file name.
+- Original downloads require a session and are sent as attachments with the display file name. A multi-file download is a zip of those same originals.
 - After simple upload, the server re-reads B2 file info (name, size, action).
 - Large upload part hashes must be 40 hex characters.
 - Direct upload tokens are returned only after session + origin checks. They authorize upload to B2, not download of the bucket.
@@ -108,7 +108,7 @@ Metadata sets `robots: noindex, nofollow`.
 
 Previews and shared media are `Cache-Control: private, no-store` so browsers and shared caches should not store them.
 
-Share media uses the same object-key and inline-type rules as previews. Creating, listing, and revoking shares requires a session; mutations also check origin. PIN unlock is public, same-origin, and rate-limited: 5 failed PINs per IP per share, or 12 failed PINs per share, in 15 minutes. Opening a share page writes an access log row with time, IP, and user agent.
+Share media uses the same object-key and inline-type rules as previews. Creating, listing, and revoking shares requires a session; mutations also check origin. PIN unlock is public and same-origin. The locked page issues a signed challenge bound to the share. Unlock requires that challenge, an empty honeypot field, and a short wait after the form is shown. Failed PIN tests and failed anti-bot checks count toward 5 attempts per IP per hour. Opening a share page writes an access log row with time, IP, and user agent.
 
 ## Data protection
 

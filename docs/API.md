@@ -364,12 +364,12 @@ Headers: upstream `Content-Type` with `Content-Disposition: inline` for allowlis
 
 ### `GET /api/files/download?fileName=<objectKey>`
 
-Session required. `fileName` must pass `isSafeObjectKey`.
+Session required. `fileName` must pass `isSafeObjectKey`. Repeat `fileName` to download several originals as a zip. At most 100 names.
 
-**200:** raw file body  
-Headers: upstream `Content-Type` (or `application/octet-stream` when missing); `Content-Disposition: attachment` with the display file name; `Cache-Control: private, no-store`
+**200:** raw file body, or a zip body when more than one name is given  
+Headers: upstream `Content-Type` (or `application/octet-stream` when missing) for one file, or `application/zip` for several; `Content-Disposition: attachment` with the display file name or `gallery-backup.zip`; `Cache-Control: private, no-store`
 
-**400:** missing or unsafe name (`Missing file name`)  
+**400:** missing or unsafe name (`Missing file name`), empty list, or more than 100 files  
 **401:** not signed in  
 **404:** B2 not found (`Could not open that file`)  
 **502:** other B2 download failure  
@@ -419,13 +419,13 @@ Turns the link off. **200:** `{ "ok": true }` · **401** not signed in · **403*
 
 ### `POST /api/shares/[token]/unlock`
 
-Public. Same-origin required. Body: `{ "pin": "<digits>" }`.
+Public. Same-origin required. Body: `{ "pin": "<digits>", "challenge": "<signed challenge from the locked page>", "website": "" }`. `website` is a honeypot and must be empty. The challenge must be issued for that share, at least 400 ms old, and no older than 30 minutes.
 
 **200:** `{ "ok": true }` and sets an HTTP-only unlock cookie for that share.  
-**400:** missing or wrong PIN, or the link does not need a PIN  
+**400:** missing or wrong PIN, failed anti-bot check, or the link does not need a PIN  
 **403:** invalid origin  
 **404:** unknown, expired, or revoked token  
-**429:** too many failed PIN attempts
+**429:** 5 failed PIN or anti-bot attempts from that IP in the last hour
 
 ### `GET /api/shares/[token]/media`
 
@@ -453,7 +453,7 @@ Session required. Mutations also call `assertSameOrigin`. Collection names are t
 
 **200:** `{ "collections": [{ "id", "name", "itemCount", "coverFileName", "createdAt", "updatedAt" }] }`
 
-Optional `fileName` query: `{ "collections": [{ "id", "name", "containsFile" }] }` for the add-to-collection modal.
+Optional `fileName` query, repeated for a selection: `{ "collections": [{ "id", "name", "containsFile" }] }` for the add-to-collection modal. `containsFile` is true only when every requested file is already in that collection.
 
 ### `POST /api/collections`
 
@@ -478,9 +478,9 @@ Deletes the collection and membership rows. Does not delete B2 objects.
 
 ### `POST /api/collections/[id]/items`
 
-Body: `{ "fileName": "<objectKey>" }`  
+Body: `{ "fileName": "<objectKey>" }` or `{ "fileNames": ["<objectKey>"] }`. At most 100 names.  
 **200:** updated collection. Adding a file already in the collection is a no-op.  
-**400** unsafe name · **404** collection or gallery file missing
+**400** unsafe name, empty list, or more than 100 files · **404** collection or gallery file missing
 
 ### `DELETE /api/collections/[id]/items`
 

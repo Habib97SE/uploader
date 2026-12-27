@@ -10,6 +10,10 @@ import { requireOptionalSharePin } from "@/features/shares/lib/pin"
 import { isShareToken } from "@/features/shares/lib/tokens"
 import type { PublicShare, PublicShareView } from "@/features/shares/lib/types"
 import { recordShareAccess } from "@/features/shares/server/access"
+import {
+  assertShareUnlockHuman,
+  createShareUnlockChallenge,
+} from "@/features/shares/server/bot"
 import { ShareError } from "@/features/shares/server/errors"
 import { mapShareRow, SHARE_SELECT, type ShareRow } from "@/features/shares/server/rows"
 import { hashShareToken } from "@/features/shares/server/tokens"
@@ -75,7 +79,11 @@ export async function loadPublicShareView(
   const share = await findActiveShareByToken(token)
   if (!share) return { status: "unavailable" }
   if (!shareIsUnlocked(share, cookieValue ?? null)) {
-    return { status: "locked", shareId: share.id }
+    return {
+      status: "locked",
+      shareId: share.id,
+      challenge: createShareUnlockChallenge(share.id),
+    }
   }
   return { status: "open", shareId: share.id, ...toPublicShare(share) }
 }
@@ -88,7 +96,11 @@ export async function loadPublicShareViewFromRequest(token: string) {
   const cookieStore = await cookies()
   const cookieValue = cookieStore.get(shareUnlockCookieName(share.id))?.value
   if (!shareIsUnlocked(share, cookieValue ?? null)) {
-    return { status: "locked" as const, shareId: share.id }
+    return {
+      status: "locked" as const,
+      shareId: share.id,
+      challenge: createShareUnlockChallenge(share.id),
+    }
   }
 
   const headerStore = await headers()
@@ -108,6 +120,8 @@ export async function loadPublicShareViewFromRequest(token: string) {
 export async function unlockPublicShare(input: {
   token: string
   pin: unknown
+  challenge: unknown
+  website: unknown
   ip: string
   userAgent: string | null
 }) {
@@ -120,22 +134,40 @@ export async function unlockPublicShare(input: {
     throw new ShareError("This link does not need a PIN")
   }
 
-  let pin: string
+  await assertSharePinAllowed(input.ip)
+
+  let pin = ""
+  let matches = false
+  let error: ShareError | null = null
+
   try {
-    pin = requireOptionalSharePin(input.pin) ?? ""
-  } catch {
-    pin = ""
-  }
-  if (!pin) {
-    throw new ShareError("Enter the PIN for this link")
+    assertShareUnlockHuman({
+      shareId: share.id,
+      challenge: input.challenge,
+      website: input.website,
+    })
+    try {
+      pin = requireOptionalSharePin(input.pin) ?? ""
+    } catch {
+      pin = ""
+    }
+    if (!pin) {
+      error = new ShareError("Enter the PIN for this link")
+    } else {
+      matches = verifySecret(pin, share.pin_hash)
+      if (!matches) {
+        error = new ShareError("That PIN is not correct")
+      }
+    }
+  } catch (caught) {
+    error =
+      caught instanceof ShareError
+        ? caught
+        : new ShareError("Could not verify that request")
   }
 
-  await assertSharePinAllowed(share.id, input.ip)
-  const matches = verifySecret(pin, share.pin_hash)
   await recordSharePinAttempt(share.id, input.ip, matches)
-  if (!matches) {
-    throw new ShareError("That PIN is not correct")
-  }
+  if (error) throw error
 
   return {
     cookie: serializeShareUnlockCookie(

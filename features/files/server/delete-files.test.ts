@@ -85,7 +85,7 @@ describe("deleteGalleryFiles", () => {
 
   test("deletes listed files and drops overlay rows", async () => {
     const { createCollection, addFileToCollection } = await import(
-      "@/features/collections/server/collections"
+      "@/features/collections/server"
     )
     const { createShare, listSharesForFile } = await import(
       "@/features/shares/server/shares"
@@ -104,7 +104,7 @@ describe("deleteGalleryFiles", () => {
 
     expect(deleteFile).toHaveBeenCalledWith(holiday.fileName, holiday.fileId)
     const { getCollection } = await import(
-      "@/features/collections/server/collections"
+      "@/features/collections/server"
     )
     await expect(
       getCollection(collection.id, [holiday, clip])
@@ -117,7 +117,7 @@ describe("deleteGalleryFiles", () => {
 
   test("cleans overlays for files deleted before a later failure", async () => {
     const { createCollection, addFileToCollection, getCollection } =
-      await import("@/features/collections/server/collections")
+      await import("@/features/collections/server")
     const { deleteGalleryFiles } = await import(
       "@/features/files/server/delete-files"
     )
