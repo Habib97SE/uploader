@@ -25,7 +25,6 @@ Production deploys go through GitHub Actions, then Vercel. A failed audit or tes
 
 | Item | Why |
 | --- | --- |
-| Lightbox with next / previous and swipe | Opening a file leaves the gallery and opens a new tab |
 | Month, date-range, and sort controls | Search covers name, type, and year; browsing a long year still means scrolling |
 | Jump to a date | The month rail helps, but there is no calendar or date picker |
 | Collection cover picker | Folder tiles use the first matching file, which may not represent the collection |
@@ -45,7 +44,7 @@ Production deploys go through GitHub Actions, then Vercel. A failed audit or tes
 - Public albums
 - Native iOS background backup agent
 - Replacing B2 with another object store (would be a new ADR)
-- Server-side transcoding
+- Server-side video transcoding
 - Maps or a location browser (capture GPS would also leak through share links)
 
 ## How this list changes

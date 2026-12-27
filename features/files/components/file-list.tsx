@@ -1,18 +1,22 @@
 import { FileActions } from "@/features/collections/components/file-actions"
 import {
+  FileOpenLink,
+  FilesLightboxProvider,
+} from "@/features/files/components/files-lightbox"
+import {
   FileSelectCheckbox,
   FileSelectFrame,
 } from "@/features/files/components/files-selection"
 import { FileThumb } from "@/features/files/components/file-thumb"
 import {
   displayFileName,
+  filesInDisplayOrder,
   formatDateHeading,
   formatFileMoment,
   formatMonthHeading,
   groupFilesByDate,
   groupFilesByMonth,
   groupFilesByYear,
-  previewUrl,
 } from "@/features/files/lib/display"
 import type { FileView } from "@/features/files/lib/filter"
 import type { StoredFile } from "@/features/files/lib/types"
@@ -45,10 +49,8 @@ function FileRows({
               fileName={file.fileName}
               className="top-1.5 left-1.5"
             />
-            <a
-              href={previewUrl(file.fileName)}
-              target="_blank"
-              rel="noreferrer"
+            <FileOpenLink
+              file={file}
               className="flex min-h-14 min-w-0 flex-1 items-start gap-3 rounded-xl p-1 touch-manipulation hover:bg-primary/5"
             >
               <FileThumb file={file} />
@@ -69,7 +71,7 @@ function FileRows({
                   {file.fileName}
                 </p>
               </div>
-            </a>
+            </FileOpenLink>
           </FileSelectFrame>
           <FileActions fileName={file.fileName} collectionId={collectionId} />
         </li>
@@ -93,10 +95,8 @@ function FileTiles({
         return (
           <li key={file.fileId} className="relative min-w-0">
             <FileSelectFrame fileName={file.fileName} className="relative">
-              <a
-                href={previewUrl(file.fileName)}
-                target="_blank"
-                rel="noreferrer"
+              <FileOpenLink
+                file={file}
                 className="flex min-h-14 flex-col gap-1 rounded-xl p-0.5 touch-manipulation hover:bg-primary/5"
               >
                 <span className="block aspect-square overflow-hidden rounded-xl bg-primary/5 ring-1 ring-foreground/10">
@@ -106,7 +106,7 @@ function FileTiles({
                   />
                 </span>
                 <span className="truncate px-0.5 text-xs font-medium">{name}</span>
-              </a>
+              </FileOpenLink>
               <FileSelectCheckbox
                 fileName={file.fileName}
                 className="top-1 left-1"
@@ -158,6 +158,29 @@ export function FileList({
     )
   }
 
+  return (
+    <FilesLightboxProvider files={filesInDisplayOrder(files, grouping)}>
+      <FileListGroups
+        files={files}
+        grouping={grouping}
+        collectionId={collectionId}
+        view={view}
+      />
+    </FilesLightboxProvider>
+  )
+}
+
+function FileListGroups({
+  files,
+  grouping,
+  collectionId,
+  view,
+}: {
+  files: StoredFile[]
+  grouping: "month" | "year" | "date"
+  collectionId?: string
+  view: FileView
+}) {
   if (grouping === "year") {
     return (
       <div className="space-y-6">

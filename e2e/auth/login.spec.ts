@@ -39,6 +39,15 @@ test("returns 401 for signed-out file previews", async ({ request }) => {
   await expect(response.json()).resolves.toEqual({ error: "Sign in required" })
 })
 
+test("returns 401 for signed-out file thumbnails", async ({ request }) => {
+  const response = await request.get(
+    "/api/files/thumb?fileName=2024-06-15%2F1-holiday.jpg"
+  )
+
+  expect(response.status()).toBe(401)
+  await expect(response.json()).resolves.toEqual({ error: "Sign in required" })
+})
+
 test("returns 401 for signed-out file downloads", async ({ request }) => {
   const response = await request.get(
     "/api/files/download?fileName=2024-06-15%2F1-holiday.jpg"

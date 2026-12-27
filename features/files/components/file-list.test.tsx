@@ -31,14 +31,17 @@ describe("FileList", () => {
     ).toBeInTheDocument()
   })
 
-  test("groups files by month and links to the preview", () => {
+  test("groups files by month and opens the gallery preview", () => {
     render(<FileList files={[file()]} />)
 
     expect(screen.getByText("June 2024")).toBeInTheDocument()
     expect(screen.getByText("holiday.jpg")).toBeInTheDocument()
-    expect(screen.getByRole("link")).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Open holiday.jpg" })).toHaveAttribute(
       "href",
       "/api/files/preview?fileName=2024-06-15%2F1718452800000-holiday.jpg"
+    )
+    expect(screen.getByRole("link", { name: "Open holiday.jpg" })).not.toHaveAttribute(
+      "target"
     )
     expect(
       screen.getByRole("button", { name: "Actions for holiday.jpg" })
@@ -68,7 +71,7 @@ describe("FileList", () => {
 
     expect(screen.getByText("June 2024")).toBeInTheDocument()
     expect(screen.getByText("holiday.jpg")).toBeInTheDocument()
-    expect(screen.getByRole("link")).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Open holiday.jpg" })).toHaveAttribute(
       "href",
       "/api/files/preview?fileName=2024-06-15%2F1718452800000-holiday.jpg"
     )

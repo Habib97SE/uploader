@@ -118,7 +118,7 @@ Retry the file. Do not relax key checks.
 ### Share link unavailable
 
 - Public `/s/<token>` shows “This share link is no longer available” when the token is unknown, expired, or turned off.
-- A PIN-protected link shows a PIN form. Media returns 401 `PIN required` until unlock succeeds. Five failed PIN or anti-bot attempts from one IP in an hour return 429. Wait, or from a trusted DB session delete that IP’s `share_pin_attempts` rows.
+- A PIN-protected link shows a PIN form. Media returns 401 `PIN required` until unlock succeeds. Five failed PIN or anti-bot attempts from one IP on that share in an hour return 429. Wait, or from a trusted DB session delete that IP’s `share_pin_attempts` rows for the share.
 - Confirm the owner still has the original URL. Creating a new link does not restore an old token. The PIN is shown only when the link is created.
 - Media 404/502 follows the same B2 checks as preview.
 

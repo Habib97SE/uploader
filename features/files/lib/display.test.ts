@@ -8,6 +8,7 @@ import {
   fileMonthKey,
   fileTimestamp,
   fileYearKey,
+  filesInDisplayOrder,
   filesOnMonthDay,
   formatDateHeading,
   formatFileMoment,
@@ -26,6 +27,7 @@ import {
   monthDayKey,
   previewUrl,
   summarizeFiles,
+  thumbUrl,
 } from "@/features/files/lib/display"
 
 function file(overrides: Partial<StoredFile> = {}): StoredFile {
@@ -142,6 +144,12 @@ describe("preview and media type", () => {
     )
   })
 
+  test("builds an encoded thumbnail URL", () => {
+    expect(thumbUrl("2024-06-15/holiday photo.jpg")).toBe(
+      "/api/files/thumb?fileName=2024-06-15%2Fholiday%20photo.jpg"
+    )
+  })
+
   test("detects images and videos by MIME type or extension", () => {
     expect(isImageContent(file())).toBe(true)
     expect(
@@ -228,5 +236,17 @@ describe("grouping", () => {
       "2024",
       "2023",
     ])
+  })
+
+  test("walks files in the same order the gallery shows them", () => {
+    expect(
+      filesInDisplayOrder([older, newer, sameDay]).map((item) => item.fileId)
+    ).toEqual(["new", "same", "old"])
+    expect(
+      filesInDisplayOrder([older, newer], "year").map((item) => item.fileId)
+    ).toEqual(["new", "old"])
+    expect(
+      filesInDisplayOrder([older, newer], "date").map((item) => item.fileId)
+    ).toEqual(["new", "old"])
   })
 })

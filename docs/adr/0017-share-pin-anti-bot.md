@@ -14,7 +14,7 @@ Keep the public same-origin unlock route. Add a first-party check that does not 
 
 - When `/s/<token>` is locked, the page issues an HMAC challenge bound to the share id and the session secret.
 - Unlock requires that challenge, an empty honeypot field, and a challenge age of at least 400 ms and at most 30 minutes.
-- A failed check uses a generic error. Failed PIN tests and failed anti-bot checks count toward 5 attempts per IP per hour.
+- A failed check uses a generic error. Failed PIN tests and failed anti-bot checks count toward 5 attempts per IP per share per hour. A lock on one share does not block a correct PIN on a different share.
 - A successful unlock is recorded and does not consume that budget.
 
 ## Consequences

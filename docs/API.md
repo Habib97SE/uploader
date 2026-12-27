@@ -362,6 +362,22 @@ Headers: upstream `Content-Type` with `Content-Disposition: inline` for allowlis
 **502:** other B2 download failure  
 **500:** unexpected error message
 
+### `GET /api/files/thumb?fileName=<objectKey>`
+
+Session required. `fileName` must pass `isSafeObjectKey`. The stored object must be an allowlisted photo. The route downloads the original, resizes it to a JPEG whose longest edge is at most 480 pixels, and may reuse a short in-process cache.
+
+**200:** JPEG body  
+**304:** `If-None-Match` matches the thumbnail `ETag`  
+Headers: `Content-Type: image/jpeg`; `Content-Disposition: inline`; `Cache-Control: private, max-age=86400`; `ETag`; `Vary: Cookie`
+
+**400:** missing or unsafe name (`Missing file name`)  
+**401:** not signed in  
+**404:** B2 not found (`Could not open that file`)  
+**413:** original photo is larger than 50 MiB (`Could not make a thumbnail`)  
+**415:** file is not an allowlisted photo, or the image cannot be decoded (`Could not make a thumbnail`)  
+**502:** other B2 download failure  
+**500:** unexpected error message
+
 ### `GET /api/files/download?fileName=<objectKey>`
 
 Session required. `fileName` must pass `isSafeObjectKey`. Repeat `fileName` to download several originals as a zip. At most 100 names.
@@ -425,7 +441,7 @@ Public. Same-origin required. Body: `{ "pin": "<digits>", "challenge": "<signed 
 **400:** missing or wrong PIN, failed anti-bot check, or the link does not need a PIN  
 **403:** invalid origin  
 **404:** unknown, expired, or revoked token  
-**429:** 5 failed PIN or anti-bot attempts from that IP in the last hour
+**429:** 5 failed PIN or anti-bot attempts from that IP on that share in the last hour
 
 ### `GET /api/shares/[token]/media`
 

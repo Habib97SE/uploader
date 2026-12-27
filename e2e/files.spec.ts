@@ -65,6 +65,30 @@ test("previews a stored photo", async ({ page }) => {
   expect(todayPreview.status()).toBe(200)
 })
 
+test("serves a cached gallery thumbnail", async ({ page }) => {
+  await page.goto("/files")
+  const main = page.getByRole("main")
+
+  const holiday = main.getByRole("link", { name: /holiday\.jpg/ })
+  await holiday.scrollIntoViewIfNeeded()
+  await expect(holiday.locator("img")).toHaveAttribute(
+    "src",
+    `/api/files/thumb?fileName=${encodeURIComponent(HOLIDAY_FILE)}`
+  )
+
+  const thumb = await page.request.get(
+    `/api/files/thumb?fileName=${encodeURIComponent(HOLIDAY_FILE)}`
+  )
+  expect(thumb.status()).toBe(200)
+  expect(thumb.headers()["content-type"]).toContain("image/jpeg")
+  expect(thumb.headers()["cache-control"]).toContain("max-age=86400")
+
+  const videoThumb = await page.request.get(
+    `/api/files/thumb?fileName=${encodeURIComponent("2024-06-16/1-clip.mp4")}`
+  )
+  expect(videoThumb.status()).toBe(415)
+})
+
 test("serves a byte range for video preview", async ({ page }) => {
   await page.goto("/files")
 

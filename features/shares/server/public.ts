@@ -134,7 +134,7 @@ export async function unlockPublicShare(input: {
     throw new ShareError("This link does not need a PIN")
   }
 
-  await assertSharePinAllowed(input.ip)
+  await assertSharePinAllowed(share.id, input.ip)
 
   let pin = ""
   let matches = false

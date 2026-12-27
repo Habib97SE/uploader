@@ -22,7 +22,7 @@ Format: newest first. Dates are commit dates from the repository history.
 - The CI build step no longer receives `VERCEL_TOKEN`.
 - Share-link tokens are stored only as SHA-256 hashes. Public share pages and media require a valid, unexpired, unrevoked token.
 - Share PINs are stored only as scrypt hashes. PIN unlock is rate-limited, and PIN-protected media requires an unlock cookie.
-- PIN unlock now requires a signed challenge and an empty honeypot. Each IP may make 5 failed PIN or anti-bot attempts per hour.
+- PIN unlock now requires a signed challenge and an empty honeypot. Each IP may make 5 failed PIN or anti-bot attempts per share per hour.
 
 ### Changed
 
@@ -30,6 +30,8 @@ Format: newest first. Dates are commit dates from the repository history.
 
 ### Added
 
+- Gallery tiles, On this day, and collection covers load small private thumbnails as they near the viewport. The lightbox still opens the original photo or video.
+- Lightbox for gallery photos and videos. Opening a file stays on the gallery, with previous and next, keyboard arrows, and swipe. Closing returns to the same list, day, or collection.
 - Bulk collection and download for selected gallery files. After selecting photos or videos, Collection adds them to an existing or new collection, and Download saves one original or a zip of several originals.
 - Optional PIN on a share link, plus an access log. Creating a link can require a 4–8 digit PIN. Visitors unlock `/s/<token>` before the file is shown. The share dialog lists whether each active link was opened, when, and from which device and IP.
 - Range-aware video preview. `/api/files/preview` and shared media honor `Range` requests, return `206` partial content with the full object size, and advertise `Accept-Ranges: bytes`, so a player can start, seek, and read duration without downloading the whole video through the app.

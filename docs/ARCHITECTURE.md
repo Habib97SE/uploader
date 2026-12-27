@@ -46,6 +46,7 @@ Local development (`NODE_ENV=development`) and the e2e bypass (`E2E_AUTH_BYPASS=
 | `/api/auth/*` | Auth JSON APIs |
 | `/api/upload/*` | Upload authorize / part / complete |
 | `/api/files/preview` | Authenticated B2 download proxy |
+| `/api/files/thumb` | Authenticated JPEG thumbnail for gallery tiles |
 | `/api/files/download` | Authenticated original-file download; several `fileName` values return a zip |
 | `/api/files/delete` | Authenticated bulk delete of gallery originals |
 | `/api/collections` | List or create collections |
@@ -85,7 +86,7 @@ Server storage helpers live behind `BucketStorage` in `lib/storage/`. `Backblaze
 
 ### Files feature (`features/files`)
 
-`storage.listFiles()` pages `b2_list_file_names` (1000 per page), maps `fileInfo["taken-at"]`, and sorts newest capture first. Display helpers group by local date. Gallery search and filters (`q`, `type`, `year`) and the list or grid view (`view`) run on that in-memory listing; they do not add a SQL file catalog. Stats, “On this day”, and collection tiles stay on the full archive so overview cards do not change while the file list is filtered. Previews and original downloads never expose B2 credentials; the routes download with the account token and stream the body with `Cache-Control: private, no-store`. Preview stays inline for allowlisted types and forwards byte-range requests so video playback can seek and read the file length; download always uses `Content-Disposition: attachment`. Several selected originals download as a streamed zip of stored files. Gallery delete posts selected object keys to `/api/files/delete`; the server lists the bucket, deletes each matching B2 file version, then removes collection membership and revokes active share links for those keys. The same selection can add those keys to a collection.
+`storage.listFiles()` pages `b2_list_file_names` (1000 per page), maps `fileInfo["taken-at"]`, and sorts newest capture first. Display helpers group by local date. Gallery search and filters (`q`, `type`, `year`) and the list or grid view (`view`) run on that in-memory listing; they do not add a SQL file catalog. Stats, “On this day”, and collection tiles stay on the full archive so overview cards do not change while the file list is filtered. Previews, thumbnails, and original downloads never expose B2 credentials; the routes download with the account token. Previews and original downloads stream the body with `Cache-Control: private, no-store`. Preview stays inline for allowlisted types and forwards byte-range requests so video playback can seek and read the file length; download always uses `Content-Disposition: attachment`. Gallery, On this day, and collection cover tiles request `/api/files/thumb` only as they near the viewport. That route resizes a stored photo to a small JPEG, keeps a short in-process cache, and sends `Cache-Control: private, max-age=86400`. Opening a gallery file shows the original preview in a lightbox on the same page, with previous, next, keyboard, and swipe through the files currently listed. Several selected originals download as a streamed zip of stored files. Gallery delete posts selected object keys to `/api/files/delete`; the server lists the bucket, deletes each matching B2 file version, then removes collection membership and revokes active share links for those keys. The same selection can add those keys to a collection.
 
 ### Collections feature (`features/collections`)
 
@@ -93,7 +94,7 @@ Collections are virtual folders. Turso stores names and B2 object keys. The File
 
 ### Shares feature (`features/shares`)
 
-The owner creates a capability URL for one file, chooses when it expires, and may require a PIN. Turso stores the token hash, optional PIN hash, and access log. Visitors open `/s/<token>`; a PIN-protected link stays locked until `/api/shares/<token>/unlock` succeeds with the PIN, the signed challenge, and an empty honeypot. Failed PIN tests are limited to 5 per IP per hour. Media streams through `/api/shares/<token>/media` with the server B2 key ([ADR 0013](./adr/0013-share-links.md), [ADR 0016](./adr/0016-share-pin-and-access-log.md), [ADR 0017](./adr/0017-share-pin-anti-bot.md)).
+The owner creates a capability URL for one file, chooses when it expires, and may require a PIN. Turso stores the token hash, optional PIN hash, and access log. Visitors open `/s/<token>`; a PIN-protected link stays locked until `/api/shares/<token>/unlock` succeeds with the PIN, the signed challenge, and an empty honeypot. Failed PIN tests are limited to 5 per IP per share per hour. Media streams through `/api/shares/<token>/media` with the server B2 key ([ADR 0013](./adr/0013-share-links.md), [ADR 0016](./adr/0016-share-pin-and-access-log.md), [ADR 0017](./adr/0017-share-pin-anti-bot.md)).
 
 ### Shared libraries (`lib/`)
 
@@ -137,6 +138,13 @@ Browser                     App                         B2
 ```text
 Browser --GET /api/files/preview?fileName=... (+ Range)--> App --authorized GET (+ Range)--> B2
                                          200 or 206 body back to browser
+```
+
+### Thumbnail
+
+```text
+Browser --GET /api/files/thumb?fileName=...--> App --authorized GET--> B2
+                                         small JPEG back to browser
 ```
 
 ### Download

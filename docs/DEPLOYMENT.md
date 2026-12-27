@@ -57,7 +57,7 @@ npm run test:e2e
 4. Smoke-test production (or the preview, if that is the target):
    - signed-out `/` redirects to `/login`
    - `GET /api/auth/status` returns JSON
-   - after sign-in, `/files` loads and one preview opens
+   - after sign-in, `/files` loads and one file opens in the lightbox
 
 Do not deploy from a dirty working tree. Keep Turso and B2 credentials in Vercel environment variables, not in git. Keep the Vercel CLI token in GitHub Actions secrets.
 
@@ -144,7 +144,7 @@ The workflow reads `VERCEL_TOKEN` from the environment, not from a `--token` fla
 2. Create an application key restricted to that bucket.
 3. Capabilities: list files, read files, write files, and delete files. Large uploads need write.
 4. Optional: lifecycle rules for unfinished large files.
-5. Do not enable a public bucket URL. Owner previews go through `/api/files/preview`. Owner downloads go through `/api/files/download`. Share links go through `/s/<token>` and `/api/shares/<token>/media`.
+5. Do not enable a public bucket URL. Owner previews go through `/api/files/preview`. Gallery tiles use `/api/files/thumb`. Owner downloads go through `/api/files/download`. Share links go through `/s/<token>` and `/api/shares/<token>/media`.
 
 If the key is not restricted to one bucket, set `BLACKBLAZE_BUCKET_ID` (and name) because authorize may not return them.
 

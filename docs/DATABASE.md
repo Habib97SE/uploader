@@ -206,9 +206,9 @@ A row is written when a visitor successfully opens `/s/<token>` (after the PIN, 
 | `created_at` | INTEGER | NOT NULL |
 | `success` | INTEGER | NOT NULL (0 or 1) |
 
-Index: `share_pin_attempts_ip` on `(ip, created_at)`.
+Index: `share_pin_attempts_ip` on `(ip, created_at)`. Unlock counts failures for one share and IP.
 
-On each check, rows older than 1 hour are deleted. Unlock is rejected after 5 failed attempts from one IP in that window. A failed attempt is a wrong PIN, an empty PIN, a filled honeypot, or an invalid or too-new unlock challenge. A successful unlock is recorded and does not count toward the limit.
+On each check, rows older than 1 hour are deleted. Unlock is rejected after 5 failed attempts from one IP on that share in that window. A failed attempt is a wrong PIN, an empty PIN, a filled honeypot, or an invalid or too-new unlock challenge. A successful unlock is recorded and does not count toward the limit.
 
 ## Relationships
 

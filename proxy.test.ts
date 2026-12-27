@@ -112,6 +112,7 @@ describe("proxy", () => {
 
     expect(pattern.test("/files/day/x.png")).toBe(true)
     expect(pattern.test("/api/files/preview")).toBe(true)
+    expect(pattern.test("/api/files/thumb")).toBe(true)
     expect(pattern.test("/next.svg")).toBe(false)
     expect(pattern.test("/_next/static/chunks/main.js")).toBe(false)
   })

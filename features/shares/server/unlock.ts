@@ -93,7 +93,7 @@ export function verifyShareUnlockCookie(
   return actual.length === expected.length && timingSafeEqual(actual, expected)
 }
 
-export async function assertSharePinAllowed(ip: string) {
+export async function assertSharePinAllowed(shareId: string, ip: string) {
   const db = await getDb()
   const since = Date.now() - PIN_WINDOW_MS
   await db.execute({
@@ -103,8 +103,8 @@ export async function assertSharePinAllowed(ip: string) {
 
   const ipAttempts = await db.execute({
     sql: `SELECT COUNT(*) AS count FROM share_pin_attempts
-          WHERE ip = ? AND success = 0 AND created_at >= ?`,
-    args: [ip, since],
+          WHERE share_id = ? AND ip = ? AND success = 0 AND created_at >= ?`,
+    args: [shareId, ip, since],
   })
 
   if (Number(ipAttempts.rows[0]?.count ?? 0) >= MAX_PIN_ATTEMPTS_PER_IP) {

@@ -21,5 +21,6 @@ Decisions that shaped Gallery backup. Individual records live in [`docs/adr/`](.
 | [0015](./adr/0015-development-auth-bypass.md) | Skip auth during local development | Accepted |
 | [0016](./adr/0016-share-pin-and-access-log.md) | Optional share PIN and access log | Accepted (amended by 0017) |
 | [0017](./adr/0017-share-pin-anti-bot.md) | Share PIN anti-bot and hourly IP retry limit | Accepted |
+| [0018](./adr/0018-gallery-thumbnails.md) | Authenticated gallery thumbnails | Accepted |
 
 New ADRs should use the next number, keep this index in sync, and record context, decision, and consequences.

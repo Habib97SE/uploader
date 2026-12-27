@@ -45,7 +45,7 @@ Phone galleries fill quickly. Cloud photo products couple storage, identity, and
 
 1. Owner opens Files.
 2. Sees counts, “On this day”, collection folders, and files grouped by capture day. Can search by name, filter by type and year, and switch between list and grid views.
-3. Opens the file through the authenticated preview proxy (images also show a thumbnail). Downloads the original from the file menu. Selects one or more files with the checkbox on each thumbnail, sees how many are selected, can clear the selection, add the selection to a collection, download the selection, and delete the selected originals after confirmation.
+3. Sees small photo thumbnails as tiles near the viewport. Opens the file in a gallery lightbox through the authenticated preview proxy, which loads the original. Moves to the previous or next file with the controls, arrow keys, or a swipe, then closes back to the same list. Downloads the original from the file menu. Selects one or more files with the checkbox on each thumbnail, sees how many are selected, can clear the selection, add the selection to a collection, download the selection, and delete the selected originals after confirmation.
 4. Opens `/files/day/MM-DD` for that calendar day across years.
 5. Adds a photo or video to a named collection from the file menu, or adds the current selection to a collection, then opens that collection as a folder on Files.
 6. Creates a share link from the file menu, chooses an expiry, optionally sets a PIN, and copies the URL. Anyone with that URL can view the file until it expires or the owner turns the link off, after entering the PIN when one is set. The owner can see whether the link was opened.
@@ -96,6 +96,8 @@ Phone galleries fill quickly. Cloud photo products couple storage, identity, and
 | F-GAL-3 | Group by local calendar day and month; month rail navigation | Must |
 | F-GAL-4 | “On this day” aggregates the same month-day across years | Must |
 | F-GAL-5 | Previews are streamed through `/api/files/preview`, including byte-range requests for video playback | Must |
+| F-GAL-20 | Gallery, On this day, and collection covers show small photo thumbnails from `/api/files/thumb` as tiles near the viewport; the lightbox still loads the original | Must |
+| F-GAL-19 | Opening a gallery file shows a lightbox on the same page, with previous, next, keyboard, and swipe | Must |
 | F-GAL-6 | Listing failures show an error, not an empty gallery | Must |
 | F-GAL-7 | Owner can create named collections and add gallery files to them | Must |
 | F-GAL-8 | Collections appear as folders on Files and never create B2 prefixes | Must |
@@ -103,7 +105,7 @@ Phone galleries fill quickly. Cloud photo products couple storage, identity, and
 | F-GAL-10 | Owner can create a share link for one file with expiry of 1 day, 7 days, 30 days, 1 year, never, or a custom date and time | Must |
 | F-GAL-11 | Anyone with a valid share link can view that file without signing in; expired or turned-off links stop working | Must |
 | F-GAL-16 | Owner can optionally require a 4–8 digit PIN on a share link; visitors must enter it before the file is shown | Must |
-| F-GAL-18 | PIN unlock is protected against automated retries: signed challenge, honeypot, and 5 failed attempts per IP per hour | Must |
+| F-GAL-18 | PIN unlock is protected against automated retries: signed challenge, honeypot, and 5 failed attempts per IP per share per hour | Must |
 | F-GAL-17 | Owner can see whether a share link was opened, when, and from which device and IP | Must |
 | F-GAL-12 | Owner can search the gallery by file name and filter by type (photos or videos) and capture year | Must |
 | F-GAL-13 | Owner can switch the gallery between a list and a thumbnail grid | Must |
@@ -118,7 +120,7 @@ Phone galleries fill quickly. Cloud photo products couple storage, identity, and
 - Trash with delayed permanent delete
 - Maps or editing
 - Background native iOS backup
-- Server-side transcoding or thumbnail generation
+- Server-side video transcoding
 
 ## 6. Non-functional requirements
 
@@ -140,6 +142,6 @@ Phone galleries fill quickly. Cloud photo products couple storage, identity, and
 
 ## 8. Acceptance (current release)
 
-- Owner can set up, sign in, upload photos/videos, browse in list or grid view, search and filter, preview, download an original, add selected files to a collection, download selected originals, delete selected originals, share a file, add a device, rotate codes, and sign out.
+- Owner can set up, sign in, upload photos/videos, browse in list or grid view, search and filter, preview in a lightbox, download an original, add selected files to a collection, download selected originals, delete selected originals, share a file, add a device, rotate codes, and sign out.
 - Signed-out visitors are redirected or receive 401, except when opening a valid share link.
 - Unit, component, and Playwright suites cover auth, upload authorization, listing, search and filters, collections, share links, and error states.

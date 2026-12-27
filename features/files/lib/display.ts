@@ -106,6 +106,10 @@ export function previewUrl(fileName: string) {
   return `/api/files/preview?fileName=${encodeURIComponent(fileName)}`
 }
 
+export function thumbUrl(fileName: string) {
+  return `/api/files/thumb?fileName=${encodeURIComponent(fileName)}`
+}
+
 export function isImageContent(file: StoredFile) {
   return isImageMedia(file.fileName, file.contentType)
 }
@@ -182,6 +186,23 @@ export function groupFilesByYear(files: StoredFile[]) {
 
   return [...groups.entries()].sort(([left], [right]) =>
     right.localeCompare(left)
+  )
+}
+
+export function filesInDisplayOrder(
+  files: StoredFile[],
+  grouping: "month" | "year" | "date" = "month"
+) {
+  if (grouping === "year") {
+    return groupFilesByYear(files).flatMap(([, yearFiles]) => yearFiles)
+  }
+
+  if (grouping === "date") {
+    return groupFilesByDate(files).flatMap(([, groupedFiles]) => groupedFiles)
+  }
+
+  return groupFilesByMonth(files).flatMap(({ days }) =>
+    days.flatMap(([, groupedFiles]) => groupedFiles)
   )
 }
 

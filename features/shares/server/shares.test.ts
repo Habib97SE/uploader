@@ -266,6 +266,22 @@ describe("share store", () => {
         userAgent: "visitor",
       })
     ).resolves.toMatchObject({ cookie: expect.stringContaining("gallery_share_") })
+
+    const other = await createShare({
+      fileName: holiday.fileName,
+      preset: "7d",
+      pin: "1357",
+    })
+    await expect(
+      unlockPublicShare({
+        token: other.path.slice("/s/".length),
+        pin: "1357",
+        challenge: createShareUnlockChallenge(other.id, Date.now() - 1000),
+        website: "",
+        ip: "198.51.100.20",
+        userAgent: "visitor",
+      })
+    ).resolves.toMatchObject({ cookie: expect.stringContaining("gallery_share_") })
   })
 
   test("records a successful open and lists it for the owner", async () => {
