@@ -12,7 +12,7 @@ The suite is meant to keep auth, upload authorization, gallery rendering, and th
 | Gate | Vitest | `proxy.ts` redirects and 401s |
 | E2E | Playwright | Real browser navigation, cookies, upload UI, gallery, login recovery |
 
-Production B2 is not used in automated tests. Unit tests stub `fetch`. Main Playwright uses a local mock B2. The files-error suite points authorize at an empty URL so listing fails.
+Production B2 is not used in automated tests. Unit tests stub `fetch`. Main Playwright uses a local mock B2. The files-error suite uses that mock with authorize rejected so listing fails.
 
 ## Commands
 
@@ -89,7 +89,7 @@ Approximate coverage today: about 70 Vitest files and 10 Playwright specs (navig
 ### Files error (`playwright.error.config.ts`)
 
 - Bypass on
-- `BLACKBLAZE_AUTHORIZE_URL` empty so listing fails
+- Local mock B2 rejects authorize so listing fails
 - Expects “Could not load files”
 
 When `CI` is set, Playwright forbids `test.only`, retries twice, and uses the GitHub reporter. Local runs (`CI` unset) use the list reporter and no retries. GitHub Actions runs this suite on every pull request and `main` push. A failure blocks the Vercel deploy.

@@ -1,6 +1,7 @@
 import { createServer } from "node:http"
 
 const PORT = Number(process.env.E2E_B2_PORT || 3199)
+const FAIL_AUTH = process.env.E2E_B2_FAIL_AUTH === "1"
 const BUCKET_ID = "e2e-bucket-id"
 const BUCKET_NAME = "e2e-gallery"
 const JPEG = Buffer.from(
@@ -93,6 +94,15 @@ const server = createServer(async (request, response) => {
   }
 
   if (url.pathname === "/b2api/v3/b2_authorize_account") {
+    if (FAIL_AUTH) {
+      json(response, 401, {
+        status: 401,
+        code: "unauthorized",
+        message: "Could not authorize with Backblaze B2",
+      })
+      return
+    }
+
     json(response, 200, {
       authorizationToken: "e2e-token",
       apiInfo: {

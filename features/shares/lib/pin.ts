@@ -7,6 +7,10 @@ export function normalizeSharePin(value: unknown) {
   return String(value).trim()
 }
 
+export function digitsOnlySharePin(value: string) {
+  return value.replace(/\D/g, "").slice(0, SHARE_PIN_MAX_LENGTH)
+}
+
 export function isSharePin(value: string) {
   return new RegExp(
     `^\\d{${SHARE_PIN_MIN_LENGTH},${SHARE_PIN_MAX_LENGTH}}$`

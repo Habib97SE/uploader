@@ -50,6 +50,7 @@ test("creates a PIN-protected share link and unlocks it", async ({ page }) => {
   await expect(page.getByRole("img", { name: "holiday.jpg" })).toHaveCount(0)
 
   await page.getByLabel("Share PIN").fill("2468")
+  await expect(page.getByRole("button", { name: "Unlock" })).toBeEnabled()
   await page.getByRole("button", { name: "Unlock" }).click()
   await expect(page.getByRole("heading", { name: "holiday.jpg" })).toBeVisible()
   await expect(page.getByRole("img", { name: "holiday.jpg" })).toBeVisible()

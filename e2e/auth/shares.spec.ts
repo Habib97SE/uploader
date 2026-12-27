@@ -69,6 +69,7 @@ test("lets a signed-out visitor open a share link without unlocking the gallery"
     lockedPage.getByRole("heading", { name: "This shared file is locked" })
   ).toBeVisible()
   await lockedPage.getByLabel("Share PIN").fill("2468")
+  await expect(lockedPage.getByRole("button", { name: "Unlock" })).toBeEnabled()
   await lockedPage.getByRole("button", { name: "Unlock" }).click()
   await expect(
     lockedPage.getByRole("heading", { name: "holiday.jpg" })

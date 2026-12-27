@@ -8,7 +8,10 @@ export async function loadFiles(): Promise<
   try {
     return { files: await listFiles() }
   } catch (error) {
-    console.error("Could not load files", error)
+    if (process.env.E2E_LISTING_FAILURE !== "1") {
+      const detail = error instanceof Error ? error.message : "Unknown error"
+      console.error(`Could not load files: ${detail}`)
+    }
     return { error: "Could not load files" }
   }
 }

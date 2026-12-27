@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest"
 
 import {
+  digitsOnlySharePin,
   isSharePin,
   normalizeSharePin,
   requireOptionalSharePin,
@@ -21,5 +22,6 @@ describe("share PIN", () => {
     expect(isSharePin("12ab")).toBe(false)
     expect(() => requireOptionalSharePin("12")).toThrow("PIN must be 4 to 8 digits")
     expect(normalizeSharePin(2468)).toBe("2468")
+    expect(digitsOnlySharePin("24a68b901")).toBe("2468901")
   })
 })

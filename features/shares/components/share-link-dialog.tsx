@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -14,7 +14,11 @@ import {
 import { Input } from "@/components/ui/input"
 import { sharesFetch } from "@/features/shares/lib/client"
 import type { SharePreset } from "@/features/shares/lib/expiry"
-import { SHARE_PIN_MAX_LENGTH, isSharePin } from "@/features/shares/lib/pin"
+import {
+  SHARE_PIN_MAX_LENGTH,
+  digitsOnlySharePin,
+  isSharePin,
+} from "@/features/shares/lib/pin"
 import type { CreatedShare, ShareSummary } from "@/features/shares/lib/types"
 import {
   ShareLinkItem,
@@ -50,8 +54,8 @@ export function ShareLinkDialog({
   const [preset, setPreset] = useState<SharePreset>("7d")
   const [customValue, setCustomValue] = useState("")
   const [pinEnabled, setPinEnabled] = useState(false)
-  const [pin, setPin] = useState("")
   const [createdPin, setCreatedPin] = useState("")
+  const pinInputRef = useRef<HTMLInputElement>(null)
   const [shares, setShares] = useState<ShareSummary[]>([])
   const [created, setCreated] = useState<CreatedShare | null>(null)
   const [shareUrl, setShareUrl] = useState("")
@@ -89,7 +93,17 @@ export function ShareLinkDialog({
     }
   }, [fileName, open])
 
+  function currentPin() {
+    return digitsOnlySharePin(pinInputRef.current?.value ?? "")
+  }
+
   async function createLink() {
+    const pin = pinEnabled ? currentPin() : ""
+    if (pinEnabled && !isSharePin(pin)) {
+      setError("PIN must be 4 to 8 digits")
+      return
+    }
+
     setPending(true)
     setError(null)
     setCopied(false)
@@ -206,34 +220,34 @@ export function ShareLinkDialog({
               disabled={pending}
               onChange={(event) => {
                 setPinEnabled(event.target.checked)
-                if (!event.target.checked) setPin("")
               }}
             />
             Require a PIN
           </label>
           {pinEnabled ? (
             <Input
+              ref={pinInputRef}
+              name="pin"
               type="password"
               inputMode="numeric"
               autoComplete="off"
               pattern="[0-9]*"
               maxLength={SHARE_PIN_MAX_LENGTH}
-              value={pin}
-              onChange={(event) => setPin(event.target.value.replace(/\D/g, ""))}
               className="h-11"
               aria-label="Share PIN"
               placeholder="4 to 8 digits"
               disabled={pending}
+              onInput={(event) => {
+                const input = event.currentTarget
+                const next = digitsOnlySharePin(input.value)
+                if (input.value !== next) input.value = next
+              }}
             />
           ) : null}
           <Button
             type="button"
             className="h-11 w-full cursor-pointer touch-manipulation"
-            disabled={
-              pending ||
-              (preset === "custom" && !customValue) ||
-              (pinEnabled && !isSharePin(pin))
-            }
+            disabled={pending || (preset === "custom" && !customValue)}
             onClick={() => {
               void createLink()
             }}
