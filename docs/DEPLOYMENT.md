@@ -77,7 +77,7 @@ If CI is red, production is unchanged. Fix the failure and push again. A newly p
    - `VERCEL_TOKEN`
    - `VERCEL_ORG_ID` (`team_HB0WJsUUlvAaE9FRXavmOnRd` for the linked team)
    - `VERCEL_PROJECT_ID` (`prj_5XWf1Funmshn61iQ0nk1jW2HpRze`)
-10. Optional: create GitHub environments named `preview` and `production`, and restrict `production` to `main`.
+10. Create GitHub environments named `preview` and `production`, and restrict `production` to `main`. In **each** environment, add `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` as environment secrets for that environment's database. The token must allow schema changes; do not use the read-only backup token. These values should match the database configured in Vercel for that deployment.
 11. Push this CI configuration. The first green `main` run deploys production through Actions.
 12. Open `/login` and complete setup with `AUTH_SETUP_SECRET`. Save the recovery codes offline.
 
@@ -85,7 +85,20 @@ Add the GitHub secrets **before** the commit that disables Git deployments lands
 
 Vercel sets `VERCEL=1`. That disables the e2e auth bypass. A `file:` Turso URL fails with `Vercel auth storage must use a hosted Turso database`.
 
-`next build` in the quality job does not need production secrets. The deploy jobs pull Production or Preview env from Vercel before `vercel build`.
+`next build` in the quality job does not need production secrets. The deploy jobs pull Production or Preview env from Vercel before `vercel build`. The migration step runs separately with the database credentials injected from GitHub environment secrets. It does not read the pulled Vercel environment file: secret values in that file can be replaced with `[SENSITIVE]` placeholders.
+
+### Migration fails with `URL_INVALID` and `[SENSITIVE]`
+
+`[SENSITIVE]` is a literal redaction placeholder, not a database URL. Downloading Vercel's environment file does not make an unreadable secret available to a standalone Node.js script. Keep the variables protected in Vercel and supply their real values through GitHub environment secrets for the migration job.
+
+In GitHub, open **Settings → Environments → production → Environment secrets** and add:
+
+- `TURSO_DATABASE_URL`: the actual Turso connection URL, such as `libsql://your-database.turso.io`.
+- `TURSO_AUTH_TOKEN`: a token for the same database with permission to apply migrations.
+
+Repeat for `preview` using its separate database, then rerun the workflow after pushing the updated CI configuration. If a secret's original value is unavailable, obtain a replacement through the database provider and update the corresponding Vercel and GitHub environments. Do not copy `[SENSITIVE]` into GitHub secrets or print environment-file contents to debug this.
+
+The migration CLI now checks missing and masked credentials before connecting and reports malformed URLs without logging their values. See [Vercel's secret variable documentation](https://vercel.com/docs/environment-variables/sensitive-environment-variables) and the [CLI placeholder issue](https://github.com/vercel/vercel/issues/17514).
 
 ## Environment (Vercel)
 
@@ -184,4 +197,4 @@ Redeploying after an env-var change is required. Use **workflow_dispatch** on `m
 
 ## Reliability rollout
 
-Configure `CRON_SECRET` in Vercel and the database-backup workflow secrets in GitHub. Run `npm run db:migrate` before serving production traffic. CI now runs that command against the Vercel environment file before deploy. Follow [Reliability](./RELIABILITY.md) for encrypted backups, restore drills, cron limits, and media protection.
+Configure `CRON_SECRET` in Vercel and the database-backup workflow secrets in GitHub. Run `npm run db:migrate` before serving production traffic. CI runs the migration with database credentials supplied by GitHub environment secrets before deploy. Follow [Reliability](./RELIABILITY.md) for encrypted backups, restore drills, cron limits, and media protection.

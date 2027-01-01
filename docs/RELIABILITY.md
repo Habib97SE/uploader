@@ -12,6 +12,8 @@
 
 CI runs database migrations after a successful Vercel build and before deployment. Preview and production must have separate databases and buckets. Serialize preview deployments sharing a database; migrations are additive, but old application versions intentionally reject newer schemas on startup. Rollback across schema versions requires a compatible application or a restored database.
 
+For migration access, add `TURSO_DATABASE_URL` and a migration-capable `TURSO_AUTH_TOKEN` to each GitHub environment (`preview` and `production`). The migration step reads these secrets directly; Vercel's pulled environment file can contain `[SENSITIVE]` instead of retrievable secret values. Keep Vercel's secrets protected. See [deployment troubleshooting](./DEPLOYMENT.md#migration-fails-with-url_invalid-and-sensitive).
+
 ## Encrypted database backups
 
 Generate a key once on a trusted machine:
