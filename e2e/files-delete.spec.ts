@@ -8,7 +8,7 @@ function deleteTarget(projectName: string) {
   }
 }
 
-test("selects gallery files, clears them, and deletes the chosen original", async ({
+test("selects gallery files, clears them, and restores a trashed original", async ({
   page,
 }) => {
   const target = deleteTarget(test.info().project.name)
@@ -57,4 +57,10 @@ test("selects gallery files, clears them, and deletes the chosen original", asyn
     main.getByRole("link", { name: new RegExp(target.displayName) })
   ).toHaveCount(0)
   await expect(main.getByRole("link", { name: /holiday\.jpg/ })).toBeVisible()
+  await main.getByRole("link", { name: "Open trash" }).click()
+  await expect(page.getByRole("heading", { name: "Trash", exact: true })).toBeVisible()
+  await page.getByRole("button", { name: `Restore ${target.displayName}`, exact: true }).click()
+  await expect(page.getByRole("button", { name: `Restore ${target.displayName}`, exact: true })).toHaveCount(0)
+  await page.getByRole("link", { name: "Back to files" }).click()
+  await expect(page.getByRole("main").getByRole("link", { name: new RegExp(target.displayName) })).toBeVisible()
 })

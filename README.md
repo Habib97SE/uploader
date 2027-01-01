@@ -1,6 +1,6 @@
 # Gallery backup
 
-Private web app for backing up iPhone photos and videos to Backblaze B2, browsing them by the day they were taken, searching and filtering the gallery, deleting selected originals, and sharing one file through a capability URL.
+Private web app for backing up iPhone photos and videos to Backblaze B2, browsing them by the day they were taken, searching and filtering the gallery, moving selected originals to a recoverable trash, and sharing one file through a capability URL.
 
 **Documentation:** [docs/README.md](./docs/README.md)
 
@@ -45,3 +45,7 @@ Open [http://localhost:3000](http://localhost:3000). First visit `/login`, enter
 | Disaster recovery | [docs/DISASTER_RECOVERY.md](./docs/DISASTER_RECOVERY.md) |
 | Changelog | [docs/CHANGELOG.md](./docs/CHANGELOG.md) |
 | Roadmap | [docs/ROADMAP.md](./docs/ROADMAP.md) |
+
+## Reliability rollout
+
+Run `npm run db:migrate` before production deployment. See [Reliability](./docs/RELIABILITY.md) for encrypted database backups, restore drills, 30-day trash, resumable large uploads, and production secrets.

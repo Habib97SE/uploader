@@ -41,6 +41,12 @@ export type LargeUploadRequest = {
   takenAt: number
 }
 
+export type UploadedPart = {
+  partNumber: number
+  contentLength: number
+  contentSha1: string
+}
+
 /**
  * Shared contract for every bucket provider.
  *
@@ -54,9 +60,11 @@ export interface BucketStorage {
   downloadObject(fileName: string, range?: string | null): Promise<Response>
   downloadFile(fileName: string, range?: string | null): Promise<Response>
   deleteFile(fileName: string, fileId: string): Promise<void>
+  deleteObject(fileName: string, fileId: string): Promise<void>
   createSimpleUploadTarget(): Promise<SimpleUploadTarget>
   startLargeUpload(options: LargeUploadRequest): Promise<LargeUploadStart>
   getLargeUploadPartTarget(fileId: string): Promise<SimpleUploadTarget>
+  listLargeUploadParts(fileId: string): Promise<UploadedPart[]>
   finishLargeUpload(
     fileId: string,
     partSha1Array: string[]

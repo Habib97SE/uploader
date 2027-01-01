@@ -1,7 +1,10 @@
 /** @vitest-environment node */
 import { beforeEach, describe, expect, test, vi } from "vitest"
 
+import { isTrashed } from "@/features/trash/server/records"
 import { clearThumbCache } from "@/features/files/server/thumb"
+
+vi.mock("@/features/trash/server/records", () => ({ isTrashed: vi.fn(async () => false) }))
 
 const requireApiSession = vi.fn()
 const downloadObject = vi.fn()
@@ -24,6 +27,7 @@ vi.mock("@/features/files/server", async (importOriginal) => {
 })
 
 beforeEach(() => {
+  vi.mocked(isTrashed).mockResolvedValue(false)
   requireApiSession.mockReset()
   downloadObject.mockReset()
   requireApiSession.mockResolvedValue(null)
@@ -112,6 +116,9 @@ describe("GET /api/files/thumb", () => {
       )
     )
     expect(cached.status).toBe(200)
+    expect(downloadObject).not.toHaveBeenCalled()
+    vi.mocked(isTrashed).mockResolvedValue(true)
+    expect((await GET(request)).status).toBe(404)
     expect(downloadObject).not.toHaveBeenCalled()
   })
 

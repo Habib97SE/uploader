@@ -1,5 +1,13 @@
 # Changelog
 
+
+## Unreleased — reliability
+
+- Versioned transactional schema migrations, legacy adoption, and production schema checks.
+- Recoverable 30-day trash, preserved collection membership, permanent file-share revocation, and retryable scheduled purging.
+- Durable multipart sessions with IndexedDB checkpoints, B2 part reconciliation, bounded retries, and reload/resume support.
+- Encrypted database export/restore, isolated restore drills, daily backup workflow, and documented media protection setup.
+
 All notable product and technical changes to Gallery backup (`uploader`).
 
 Format: newest first. Dates are commit dates from the repository history.

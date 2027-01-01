@@ -162,8 +162,8 @@ If the key is not restricted to one bucket, set `BLACKBLAZE_BUCKET_ID` (and name
 ## Rollback
 
 - **App:** in Vercel, open Deployments, select the last good production deployment, and promote it. Git can stay on the bad commit until a fix is pushed. The next green `main` run deploys again.
-- **Auth DB:** schema is additive `IF NOT EXISTS` only; rolling back the app does not require a down migration today.
-- **B2 objects:** deploys do not mutate historical objects. The owner can delete selected originals from the gallery, or remove them in the B2 console.
+- **Auth DB:** migrations run before deploy; production requests check the exact schema version. Roll back only to a compatible application or use a separately restored database. Back up before migrating.
+- **B2 objects:** gallery deletion enters a 30-day trash; the daily maintenance cron permanently purges expired versions. Disable maintenance on restored/staging databases sharing a live bucket.
 - **Secrets:** rotating B2 keys or session secrets is independent of app rollback. See [Runbook](./RUNBOOK.md).
 - **Vercel token:** revoke and replace `VERCEL_TOKEN` in GitHub if it leaks. Existing deployments stay up.
 
@@ -181,3 +181,7 @@ Redeploying after an env-var change is required. Use **workflow_dispatch** on `m
 | Preview login fails | Preview host not listed in `WEBAUTHN_ORIGIN` |
 | Push to `main` does not deploy | CI failed, or `VERCEL_*` secrets missing |
 | Vercel still deploys on every push | `vercel.json` not on the default branch, or Git deployments re-enabled |
+
+## Reliability rollout
+
+Configure `CRON_SECRET` in Vercel and the database-backup workflow secrets in GitHub. Run `npm run db:migrate` before serving production traffic. CI now runs that command against the Vercel environment file before deploy. Follow [Reliability](./RELIABILITY.md) for encrypted backups, restore drills, cron limits, and media protection.

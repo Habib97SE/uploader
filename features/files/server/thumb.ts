@@ -7,6 +7,7 @@ import sharp from "sharp"
 import { requireApiSession } from "@/features/auth/server/dal"
 import { downloadObject, isSafeObjectKey } from "@/features/files/server"
 import { isImageMedia } from "@/lib/media"
+import { isTrashed } from "@/features/trash/server/records"
 
 export const THUMB_MAX_EDGE = 480
 export const THUMB_CACHE_CONTROL = "private, max-age=86400"
@@ -146,6 +147,7 @@ export async function streamThumb(
   cacheControl = THUMB_CACHE_CONTROL
 ) {
   try {
+    if (await isTrashed(fileName)) return new Response(null, { status: 404 })
     const thumb = await loadThumb(fileName)
     return thumbResponse(thumb, request, cacheControl)
   } catch (error) {

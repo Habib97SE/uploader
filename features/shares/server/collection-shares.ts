@@ -26,6 +26,7 @@ import {
 import { listObjects } from "@/features/files/server"
 import type { StoredFile } from "@/features/files/lib/types"
 import { getDb } from "@/lib/db"
+import { excludeTrashed } from "@/features/trash/server/records"
 
 export type CollectionShareRow = {
   id: string
@@ -95,7 +96,7 @@ export async function currentCollectionShareFiles(
   collectionId: string,
   catalogFiles?: StoredFile[]
 ): Promise<StoredFile[]> {
-  const files = catalogFiles ?? (await listObjects())
+  const files = await excludeTrashed(catalogFiles ?? (await listObjects()))
   const catalog = new Map(files.map((file) => [file.fileName, file]))
   const items = await listItemRows(collectionId)
   return items

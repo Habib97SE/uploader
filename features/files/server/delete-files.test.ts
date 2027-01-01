@@ -62,6 +62,7 @@ beforeEach(async () => {
       "DELETE FROM collection_items",
       "DELETE FROM collections",
       "DELETE FROM file_shares",
+      "DELETE FROM trash_files",
     ],
     "write"
   )
@@ -83,7 +84,7 @@ describe("deleteGalleryFiles", () => {
     expect(deleteFile).not.toHaveBeenCalled()
   })
 
-  test("deletes listed files and drops overlay rows", async () => {
+  test("trashes files, preserves membership, and permanently revokes file shares", async () => {
     const { createCollection, addFileToCollection } = await import(
       "@/features/collections/server"
     )
@@ -102,44 +103,27 @@ describe("deleteGalleryFiles", () => {
       deleteGalleryFiles([holiday.fileName, "missing/1-gone.jpg"])
     ).resolves.toEqual({ deleted: 1 })
 
-    expect(deleteFile).toHaveBeenCalledWith(holiday.fileName, holiday.fileId)
+    expect(deleteFile).not.toHaveBeenCalled()
     const { getCollection } = await import(
       "@/features/collections/server"
     )
     await expect(
       getCollection(collection.id, [holiday, clip])
     ).resolves.toMatchObject({
-      itemCount: 0,
-      fileNames: [],
+      itemCount: 1,
+      fileNames: [holiday.fileName],
     })
     await expect(listSharesForFile(holiday.fileName)).resolves.toEqual([])
   })
 
-  test("cleans overlays for files deleted before a later failure", async () => {
-    const { createCollection, addFileToCollection, getCollection } =
-      await import("@/features/collections/server")
-    const { deleteGalleryFiles } = await import(
-      "@/features/files/server/delete-files"
-    )
-
-    const collection = await createCollection("Trip")
-    await addFileToCollection(collection.id, holiday.fileName)
-    await addFileToCollection(collection.id, clip.fileName)
-    deleteFile
-      .mockResolvedValueOnce(undefined)
-      .mockRejectedValueOnce(new Error("b2 down"))
-
-    await expect(
-      deleteGalleryFiles([holiday.fileName, clip.fileName])
-    ).rejects.toMatchObject({
-      message: "Could not delete those files",
-      status: 502,
-    })
-
-    await expect(
-      getCollection(collection.id, [holiday, clip])
-    ).resolves.toMatchObject({
-      fileNames: [clip.fileName],
-    })
+  test("repeated deletion does not extend retention or delete originals", async () => {
+    const { deleteGalleryFiles } = await import("@/features/files/server/delete-files")
+    const { getDb } = await import("@/lib/db")
+    await deleteGalleryFiles([holiday.fileName, clip.fileName])
+    const db = await getDb()
+    const before = await db.execute("SELECT * FROM trash_files ORDER BY file_name")
+    await expect(deleteGalleryFiles([holiday.fileName, clip.fileName])).resolves.toEqual({ deleted: 0 })
+    expect((await db.execute("SELECT * FROM trash_files ORDER BY file_name")).rows).toEqual(before.rows)
+    expect(deleteFile).not.toHaveBeenCalled()
   })
 })

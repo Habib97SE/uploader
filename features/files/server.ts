@@ -1,19 +1,22 @@
 import { storage } from "@/lib/storage"
+import { excludeTrashed, isTrashed } from "@/features/trash/server/records"
 
-export function downloadFile(fileName: string, range?: string | null) {
+export async function downloadFile(fileName: string, range?: string | null) {
+  if (await isTrashed(fileName)) return new Response(null, { status: 404 })
   return storage.downloadFile(fileName, range)
 }
 
-export function downloadObject(fileName: string, range?: string | null) {
+export async function downloadObject(fileName: string, range?: string | null) {
+  if (await isTrashed(fileName)) return new Response(null, { status: 404 })
   return storage.downloadObject(fileName, range)
 }
 
-export function listFiles() {
-  return storage.listFiles()
+export async function listFiles() {
+  return excludeTrashed(await storage.listFiles())
 }
 
-export function listObjects() {
-  return storage.listObjects()
+export async function listObjects() {
+  return excludeTrashed(await storage.listObjects())
 }
 
 export function deleteFile(fileName: string, fileId: string) {

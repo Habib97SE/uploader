@@ -424,3 +424,31 @@ describe("upload 401 retry", () => {
     await expect(storage.getUploadedFileInfo("missing")).resolves.toBeNull()
   })
 })
+
+describe("reliable maintenance storage operations", () => {
+  test("paginates uploaded parts beyond the provider's 1000-part page", async () => {
+    const storage = await createStorage()
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(authorizeResponse())
+      .mockResolvedValueOnce(jsonResponse({ parts: [{ partNumber: 1, contentLength: 10, contentSha1: "a".repeat(40) }], nextPartNumber: 1001 }))
+      .mockResolvedValueOnce(jsonResponse({ parts: [{ partNumber: 1001, contentLength: 5, contentSha1: "b".repeat(40) }], nextPartNumber: null }))
+    vi.stubGlobal("fetch", fetchMock)
+    expect(await storage.listLargeUploadParts("large-1")).toHaveLength(2)
+    expect(JSON.parse(fetchMock.mock.calls[2][1].body)).toEqual({ fileId: "large-1", startPartNumber: 1001, maxPartCount: 1000 })
+  })
+
+  test("accepts an already-deleted version when retrying purge without an owner session", async () => {
+    const storage = await createStorage()
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(authorizeResponse())
+      .mockResolvedValueOnce(jsonResponse({ code: "file_not_present", message: "File not present" }, 400)))
+    await expect(storage.deleteObject("2024-06-15/1-photo.jpg", "deleted-id")).resolves.toBeUndefined()
+    expect(requireSession).not.toHaveBeenCalled()
+  })
+
+  test("does not silently acknowledge an unsuccessful cancellation", async () => {
+    const storage = await createStorage()
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(authorizeResponse())
+      .mockResolvedValueOnce(jsonResponse({ message: "Temporarily unavailable" }, 503)))
+    await expect(storage.cancelLargeUpload("large-1")).rejects.toThrow("Temporarily unavailable")
+  })
+})

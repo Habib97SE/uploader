@@ -5,7 +5,7 @@ Two stores are used:
 1. **libSQL / SQLite (Turso)** — authentication and session state, plus virtual collection membership, optional collection covers, share-link hashes, optional share PINs, and share access logs.
 2. **Backblaze B2** — photo and video objects plus capture timestamps.
 
-There is no ORM and no checked-in migration folder. `getAuthDb()` runs `CREATE TABLE IF NOT EXISTS` on first use, then adds missing share or collection columns on existing databases.
+There is no ORM. Versioned migrations live in `database/migrations.ts`; `schema_migrations` records their application. Run `npm run db:migrate` before production deployment. Development and tests migrate automatically; production only checks the schema version. See [Reliability](./RELIABILITY.md).
 
 ## Connection
 
@@ -155,7 +155,7 @@ Names are trimmed, 1–60 characters, unique without regard to case. When `cover
 
 Primary key: `(collection_id, file_name)`. Index: `collection_items_file_name`.
 
-Reads join `file_name` to `storage.listFiles()`. Keys missing from B2 are hidden. Deleting a collection deletes membership rows only. Deleting gallery originals also deletes matching membership rows and clears a matching cover key.
+Reads join `file_name` to `storage.listFiles()`. Keys missing from B2 are hidden. Deleting a collection deletes membership rows only. Moving originals to trash preserves membership and covers; scheduled permanent purging removes those references.
 
 ## Share schema
 
@@ -310,3 +310,7 @@ WAL/SHM siblings may appear next to SQLite files. `.data/` is gitignored.
 ## Backup implications
 
 Losing the auth database does **not** delete photos. It does destroy passkeys, sessions, recovery hashes, collection membership, share links, PIN hashes, and share access logs. Restore procedure: [Disaster recovery](./DISASTER_RECOVERY.md).
+
+## Reliability tables
+
+`trash_files` stores object/version identity, basic display metadata, deletion and purge timestamps, state (`trashed` or `purging`), and retry status. `upload_sessions` stores durable multipart identity, sampled file fingerprint, expected size, part size, expiry, and state. `schema_migrations` records each numbered migration. These tables are included in encrypted database backups. See [Reliability](./RELIABILITY.md) for lifecycle and operational details.

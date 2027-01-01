@@ -268,8 +268,8 @@ function FileSelectionBar({ selected }: { selected: string[] }) {
             </AlertDialogTitle>
             <AlertDialogDescription>
               {count === 1
-                ? "This photo or video is removed from the gallery. This cannot be undone."
-                : "These photos and videos are removed from the gallery. This cannot be undone."}
+                ? "This photo or video moves to Trash for 30 days. You can restore it during that time. File share links will be turned off."
+                : "These photos and videos move to Trash for 30 days. You can restore them during that time. File share links will be turned off."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           {error ? <p className="text-sm text-destructive">{error}</p> : null}

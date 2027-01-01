@@ -1,6 +1,26 @@
 import type { UploadItem } from "@/features/upload/lib/types"
 import { readFileTakenAt } from "@/features/upload/lib/taken-at"
 import { isImageMedia, isMedia, isVideoMedia } from "@/lib/media"
+import { fileFingerprint, getCheckpoint, removeCheckpoint, saveCheckpoint, type UploadCheckpoint } from "@/features/upload/lib/checkpoints"
+
+export const RESUMABLE_UPLOAD_MIN_BYTES = 100 * 1024 * 1024
+
+class UploadRequestError extends Error {
+  constructor(message: string, public retryable: boolean) { super(message) }
+}
+
+async function retryTransient<T>(operation: () => Promise<T>): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try { return await operation() }
+    catch (error) {
+      const retryable = error instanceof UploadRequestError
+        ? error.retryable
+        : error instanceof TypeError || (error instanceof DOMException && error.name === "TimeoutError")
+      if (!retryable || attempt >= 2) throw error
+      await new Promise(resolve => setTimeout(resolve, 300 * 2 ** attempt))
+    }
+  }
+}
 
 export const MEDIA_ACCEPT = "image/*,video/*"
 
@@ -68,11 +88,12 @@ async function postJson<T>(url: string, body: Record<string, unknown>) {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "same-origin",
+    signal: AbortSignal.timeout(30_000),
     body: JSON.stringify(body),
   })
 
   if (!response.ok) {
-    throw new Error(await readApiError(response, "Upload failed"))
+    throw new UploadRequestError(await readApiError(response, "Upload failed"), response.status === 408 || response.status === 429 || response.status >= 500)
   }
 
   return (await response.json()) as T
@@ -95,6 +116,7 @@ function xhrUpload(options: {
     const xhr = new XMLHttpRequest()
     xhr.open("POST", options.url)
     xhr.responseType = "json"
+    xhr.timeout = 10 * 60 * 1000
 
     for (const [name, value] of Object.entries(options.headers)) {
       xhr.setRequestHeader(name, value)
@@ -116,10 +138,12 @@ function xhrUpload(options: {
         payload && typeof payload.message === "string"
           ? payload.message
           : "Upload failed"
-      reject(new Error(message))
+      reject(new UploadRequestError(message, xhr.status === 408 || xhr.status === 429 || xhr.status >= 500))
     }
 
-    xhr.onerror = () => reject(new Error("Network error while uploading"))
+    xhr.onerror = () => reject(new UploadRequestError("Network error while uploading", true))
+    xhr.ontimeout = () => reject(new UploadRequestError("Upload timed out. Retry to continue.", true))
+    xhr.onabort = () => reject(new UploadRequestError("Upload cancelled", false))
     xhr.send(options.body)
   })
 }
@@ -143,7 +167,7 @@ async function uploadSimpleFile(
     },
     body: new Blob([body], { type: auth.contentType }),
     onProgress: (loaded, total) => {
-      onProgress(Math.round((loaded / total) * 100))
+      onProgress(Math.min(99, Math.round((loaded / total) * 100)))
     },
   })
 
@@ -165,6 +189,8 @@ async function uploadSimpleFile(
   if (!complete.file?.fileName) {
     throw new Error("Upload could not be verified")
   }
+
+  onProgress(100)
 
   return { fileName: complete.file.fileName }
 }
@@ -250,6 +276,9 @@ export async function uploadWithProgress(
   onProgress: (progress: number) => void
 ) {
   onProgress(0)
+  if (file.size >= RESUMABLE_UPLOAD_MIN_BYTES) {
+    return uploadResumableWithProgress(file, onProgress)
+  }
   const takenAt = await readFileTakenAt(file)
   const authorized = await postJson<AuthorizeResponse>("/api/upload/authorize", {
     fileName: file.name,
@@ -264,4 +293,83 @@ export async function uploadWithProgress(
   }
 
   return uploadSimpleFile(file, authorized, onProgress)
+}
+
+type ResumableTarget = {
+  mode: "large"
+  sessionId: string
+  partSize: number
+  parts: { partNumber: number; contentLength: number; contentSha1: string }[]
+}
+
+type ResumableResponse = ResumableTarget | { file: { fileName: string } }
+
+export async function uploadResumableWithProgress(file: File, onProgress: (value: number) => void) {
+  const fingerprint = await fileFingerprint(file)
+  const checkpoint = await getCheckpoint(fingerprint)
+  let response: ResumableResponse
+  if (checkpoint) {
+    response = await retryTransient(() => postJson<ResumableResponse>("/api/upload/resume", {
+      action: "resume", sessionId: checkpoint.sessionId, fingerprint,
+    }))
+  } else {
+    response = await postJson<ResumableTarget>("/api/upload/resume", {
+      action: "start", fileName: file.name, size: file.size,
+      contentType: file.type || "b2/x-auto", lastModified: file.lastModified,
+      takenAt: await readFileTakenAt(file), fingerprint,
+    })
+    if (!("file" in response)) {
+      await saveCheckpoint({ fingerprint, sessionId: response.sessionId, fileName: file.name,
+        size: file.size, lastModified: file.lastModified, createdAt: Date.now() })
+    }
+  }
+  if ("file" in response) {
+    await removeCheckpoint(fingerprint)
+    onProgress(100)
+    return response.file
+  }
+  const target = response
+  if (!Number.isSafeInteger(target.partSize) || target.partSize <= 0) throw new Error("Invalid upload part size")
+  const parts = new Map(target.parts.map(part => [part.partNumber, part]))
+  // Re-hash every existing part before skipping it; a reselected file must match.
+  for (let offset = 0, number = 1; offset < file.size; number++) {
+    const end = Math.min(file.size, offset + target.partSize)
+    const chunk = file.slice(offset, end)
+    const hash = await sha1Hex(await chunk.arrayBuffer())
+    const stored = parts.get(number)
+    if (stored) {
+      if (stored.contentLength !== chunk.size || stored.contentSha1.toLowerCase() !== hash) {
+        throw new Error("This file differs from the original upload. Cancel it and choose the original file.")
+      }
+    } else {
+      await retryTransient(async () => {
+        const part = await postJson<{ uploadUrl: string; authorizationToken: string }>("/api/upload/resume", {
+          action: "part", sessionId: target.sessionId,
+        })
+        await xhrUpload({ url: part.uploadUrl, body: chunk,
+          headers: { Authorization: part.authorizationToken, "X-Bz-Part-Number": String(number), "X-Bz-Content-Sha1": hash },
+          onProgress: loaded => onProgress(Math.min(99, Math.round((offset + loaded) / file.size * 100))),
+        })
+      })
+    }
+    offset = end
+    onProgress(Math.min(99, Math.round(offset / file.size * 100)))
+  }
+  const complete = await retryTransient(() => postJson<{ file: { fileName: string } }>("/api/upload/resume", {
+    action: "complete", sessionId: target.sessionId,
+  }))
+  if (!complete.file?.fileName) throw new Error("Upload could not be verified")
+  await removeCheckpoint(fingerprint)
+  onProgress(100)
+  return complete.file
+}
+
+export async function cancelUploadCheckpoint(checkpoint: UploadCheckpoint) {
+  try {
+    await postJson("/api/upload/resume", { action: "cancel", sessionId: checkpoint.sessionId })
+  } catch (error) {
+    // Unknown sessions have already been cleaned up by the maintenance job.
+    if (!(error instanceof UploadRequestError) || error.message !== "Upload session not found") throw error
+  }
+  await removeCheckpoint(checkpoint.fingerprint)
 }

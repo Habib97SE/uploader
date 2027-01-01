@@ -395,13 +395,13 @@ Headers: upstream `Content-Type` (or `application/octet-stream` when missing) fo
 
 Session and same-origin required. Body: `{ "fileNames": ["YYYY-MM-DD/timestamp-name.jpg"] }`. Each name must pass `isSafeObjectKey`. At most 100 names. Unknown keys that are already gone from the listing are skipped.
 
-The handler lists the bucket, deletes each matching object with `storage.deleteFile(fileName, fileId)`, then removes matching `collection_items` rows and revokes active `file_shares` for those keys.
+The handler lists the gallery, creates a 30-day trash record, and revokes matching active `file_shares` in one transaction. Originals and collection membership remain intact until scheduled purging. `deleted` counts newly trashed files. Repeating the request does not extend retention.
 
 **200:** `{ "deleted": 1 }`  
 **400:** invalid JSON, empty list, unsafe name, or more than 100 files  
 **401:** not signed in  
 **403:** invalid origin  
-**502:** B2 delete failure (`Could not delete those files`)
+Storage listing or database failures return the handler error response; moving to trash does not delete media bytes.
 
 Gallery pages list files on the server via `storage.listFiles()`; there is no public JSON list endpoint. Files, day, and collection pages accept optional query params `q` (name), `type` (`photo` or `video`), and `year` (four-digit capture year). Filtering happens in the page, not through a list API.
 
@@ -532,3 +532,29 @@ Unauthenticated HTML requests redirect to `/login`, except `/s/[token]`.
 ## Client conventions
 
 Browser `fetch` calls use `credentials: "same-origin"` where specified (upload client). Auth UI uses default same-origin cookies. Failed JSON APIs are read with `readError()` looking for `error`.
+
+## Reliability APIs
+
+### `GET /api/files/trash`
+
+Owner session required. Returns `{ files: [{ fileName, contentLength, deletedAt, purgeAfter, state }] }` with `private, no-store` caching.
+
+### `POST /api/files/trash`
+
+Owner session and same origin required. Body: `{ "fileName": "2024-06-15/1-holiday.jpg" }`. Restores an unexpired `trashed` entry; returns `{ "restored": 1 }`. Expired, purging, or missing entries return 409. Individual file links stay revoked; restored collection members reappear in shared collections.
+
+### `POST /api/upload/resume`
+
+Owner session and same origin required. Actions:
+
+- `start`: `fileName`, `size`, `contentType`, `lastModified`, `takenAt`, and a 64-character hexadecimal `fingerprint`. Supports files from 100 MiB through 10 GiB. Returns `mode`, `sessionId`, `fileId`, `objectKey`, `contentType`, `takenAt`, `partSize`, and `parts`.
+- `resume`: `sessionId` and `fingerprint`. Returns the target and current B2 `parts`, or `{ file }` if already complete.
+- `part`: `sessionId`. Returns a fresh B2 upload-part URL and authorization token.
+- `complete`: `sessionId`. Validates B2 part metadata and completes the upload. Returns `{ file }`. Repeated completion reconciles an already completed object.
+- `cancel`: `sessionId`. Cancels unfinished parts and returns `{ ok: true }`, or `{ file }` if completion already succeeded.
+
+Unknown sessions return 404, file-identity or part mismatches 409, expired/cancelled sessions 410, and unexpected upstream errors 500. Unsuccessful transfers retain their session for retry.
+
+### `GET /api/internal/maintenance`
+
+Requires `Authorization: Bearer <CRON_SECRET>` with a configured secret of at least 32 characters. Cookie authentication is not used. Returns `{ trash: { purged, failed }, uploads: { expired, failed } }`. Each queue is limited to 20 items per invocation. Returns 401 for a wrong token, 503 for missing configuration or failed maintenance, and 200 on success. Repeated invocations are safe. Production schedules it daily through `vercel.json`.

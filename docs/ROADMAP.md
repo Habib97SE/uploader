@@ -8,7 +8,7 @@ Keep the current constraints unless a new ADR says otherwise: B2 stays the file 
 
 | Item | Why |
 | --- | --- |
-| Turso backup schedule | Auth DB is not backed up by the app; losing it also drops collections and share links |
+| Activate and monitor encrypted DB backups | The daily GitHub workflow needs production secrets, independent retention, and a live restore drill |
 | B2 versioning or replica | Media DR depends on B2 configuration |
 | Storage and listing health checks | A full-bucket list and silent B2 errors are the first signs the archive is getting hard to operate |
 
@@ -18,7 +18,7 @@ Production deploys go through GitHub Actions, then Vercel. A failed audit or tes
 
 | Item | Why |
 | --- | --- |
-| Trash with delayed permanent delete | A confirm-and-gone delete is easy to regret on a phone |
+| Verify protected media restoration | App trash and DB backups need an independently recoverable media copy |
 | Stricter trusted-proxy IP handling | Rate limit depends on forwarded headers |
 
 ## Later (library usability)
@@ -30,7 +30,6 @@ Production deploys go through GitHub Actions, then Vercel. A failed audit or tes
 | Recently uploaded | Capture-day grouping hides files that were backed up today but taken earlier |
 | Upload from desktop folders with clearer HEIC handling | iPhone-first, desktop secondary |
 | Skip files that are already in the bucket | Repeat iPhone backups re-upload the same originals; SHA-1 is already computed |
-| Resume interrupted large uploads | A dropped connection currently restarts a multi-part upload |
 | Time zone setting for day grouping | Grouping uses runtime local time |
 | Pagination or incremental listing | Full-bucket list will slow down as the archive grows |
 | Client-side HEIC preview on desktop | Some desktop browsers cannot show iPhone HEIC originals without a local decode |

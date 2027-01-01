@@ -4,9 +4,12 @@ import { useCallback, useRef, useState } from "react"
 
 import {
   createUploadItems,
+  cancelUploadCheckpoint,
+  RESUMABLE_UPLOAD_MIN_BYTES,
   splitMediaFiles,
   uploadWithProgress,
 } from "@/features/upload/lib/client"
+import { fileFingerprint, getCheckpoint } from "@/features/upload/lib/checkpoints"
 import type { UploadItem } from "@/features/upload/lib/types"
 
 const UPLOAD_CONCURRENCY = 5
@@ -117,7 +120,11 @@ export function useUploadQueue() {
 
       if (accepted.length === 0) return
 
-      updateItems((current) => [...createUploadItems(accepted), ...current])
+      updateItems((current) => {
+        const sameFile = (left: File, right: File) => left.name === right.name && left.size === right.size && left.lastModified === right.lastModified
+        const fresh = accepted.filter((file, index) => !accepted.slice(0, index).some(other => sameFile(file, other)) && !current.some(item => item.status !== "error" && sameFile(file, item.file)))
+        return [...createUploadItems(fresh), ...current.filter(item => item.status !== "error" || !fresh.some(file => sameFile(file, item.file)))]
+      })
       queueMicrotask(() => {
         void processQueue()
       })
@@ -143,11 +150,16 @@ export function useUploadQueue() {
 
   const removeItem = useCallback(
     (id: string) => {
-      updateItems((current) =>
-        current.filter(
-          (item) => item.id !== id || item.status === "uploading"
-        )
-      )
+      const item = itemsRef.current.find(item => item.id === id)
+      if (!item || item.status === "uploading") return
+      const remove = () => updateItems(current => current.filter(candidate => candidate.id !== id))
+      // Remove queued work synchronously before a worker can claim it.
+      remove()
+      if (item.file.size < RESUMABLE_UPLOAD_MIN_BYTES) return
+      void (async () => {
+        const checkpoint = await getCheckpoint(await fileFingerprint(item.file))
+        if (checkpoint) await cancelUploadCheckpoint(checkpoint)
+      })().catch(error => setNotice(error instanceof Error ? error.message : "Could not cancel that upload"))
     },
     [updateItems]
   )

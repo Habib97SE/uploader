@@ -31,4 +31,8 @@ describe("media detection", () => {
     expect(isInlineSafeType("image/svg+xml")).toBe(false)
     expect(isInlineSafeType("")).toBe(false)
   })
+
+  test("rejects PDF files", () => {
+    expect(isMedia("notes.pdf", "application/pdf")).toBe(false)
+  })
 })

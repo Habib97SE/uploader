@@ -17,7 +17,7 @@ These are operational targets, not a vendor SLA.
 
 | Objective | Target |
 | --- | --- |
-| RPO media | Last successful B2 upload (B2 durability is the backup) |
+| RPO media | Last successful independently protected copy / replication |
 | RPO auth | Last Turso backup / export the operator keeps |
 | RTO app | Time to redeploy Next.js and restore env |
 | RTO auth | Time to restore Turso or re-enroll passkeys |
@@ -30,7 +30,7 @@ Because this is a single-owner app, the owner is the incident commander.
 ### 1. Backblaze B2 (critical)
 
 - Keep the bucket **private**.
-- Enable B2 file versioning if accidental overwrite/delete must be reversible. The app writes unique keys (`timestamp-name`), so overwrites are uncommon; deletes from the console are the main risk.
+- Configure an independent protected media copy for permanent-deletion recovery. Version history helps with overwrites, but cannot undo deletion of that specific version. The app writes timestamp-based keys and permanently purges expired trash versions.
 - Optional: B2 replication or periodic sync to a second bucket/account the owner controls.
 - Record bucket ID, name, and which application key the app uses. Store keys in a password manager, not in git.
 
@@ -97,7 +97,7 @@ Symptoms: setup/login/status fail; B2 console still shows files.
 **Last resort (no auth backup):** re-enroll the owner.
 
 1. Take the site offline or accept that the gallery is unreachable.
-2. Point the app at an **empty** Turso database (schema recreates on boot).
+2. Point the app at an **empty** Turso database and run `npm run db:migrate` before deployment.
 3. Set a new `AUTH_SETUP_SECRET`. Keep B2 credentials unchanged.
 4. Open `/login`, complete setup, save new recovery codes, add devices.
 5. Confirm files still list. Media was never in the auth DB. Collections and share links from the lost database will not return unless a backup is restored.
@@ -151,4 +151,8 @@ Owner signs in again with a passkey. No DB restore required.
 | Recovery code storage check | After each rotation |
 | Restore drill (auth dump → staging) | Quarterly |
 
-This repository does not automate backups. Add a cron or Turso scheduled backup as part of production hardening ([Roadmap](./ROADMAP.md)).
+This repository includes a daily encrypted database-backup workflow and an isolated restore-drill command. Configure secrets, monitor successful runs, retain independent copies, and complete a live restore drill using [Reliability](./RELIABILITY.md). Media protection still requires storage-account configuration.
+
+## Application trash
+
+Deleted files remain in a 30-day trash until scheduled purging. Restore them through Files → Open trash before expiry. This does not replace independent media protection. See [Reliability](./RELIABILITY.md) for exact semantics and failure recovery.

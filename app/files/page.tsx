@@ -27,6 +27,7 @@ export default function FilesPage({ searchParams }: FilesPageProps = {}) {
         <p className="text-sm text-muted-foreground">
           Photos and videos already saved from this iPhone.
         </p>
+        <Link href="/files/trash" className="text-sm underline">Open trash</Link>
         <Suspense fallback={<FilesSkeleton />}>
           <RequireAuth>
             <FilesBrowser searchParams={searchParams} />

@@ -114,11 +114,12 @@ export async function createShare(input: {
   const createdAt = Date.now()
   const db = await getDb()
 
-  await db.execute({
+  const inserted = await db.execute({
     sql: `INSERT INTO file_shares (
             id, token_hash, file_name, file_id, content_type, created_at, expires_at, revoked_at,
             pin_hash, last_opened_at, open_count
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, NULL, 0)`,
+          ) SELECT ?, ?, ?, ?, ?, ?, ?, NULL, ?, NULL, 0
+            WHERE NOT EXISTS (SELECT 1 FROM trash_files WHERE file_name = ?)`,
     args: [
       id,
       hashShareToken(token),
@@ -128,8 +129,13 @@ export async function createShare(input: {
       createdAt,
       expiresAt,
       pin ? hashSecret(pin) : null,
+      fileName,
     ],
   })
+
+  if (inserted.rowsAffected === 0) {
+    throw new ShareError("That file is not in the gallery", 404)
+  }
 
   return {
     id,

@@ -316,3 +316,68 @@ describe("uploadWithProgress", () => {
     )
   })
 })
+
+describe("resuming completed parts", () => {
+  test("keeps a failed upload checkpoint and skips a verified part on retry", async () => {
+    const { uploadResumableWithProgress } = await import("./client")
+    const file = new File(["abcdefghij"], "resumable-test.mp4", { type: "video/mp4", lastModified: 1 })
+    const uploads = installFakeXhr({ response: { ok: true } })
+    let failed = false
+    let starts = 0
+    let partRequests = 0
+    const hash = Buffer.from(await crypto.subtle.digest("SHA-1", new TextEncoder().encode("abcd"))).toString("hex")
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body))
+      if (body.action === "start") {
+        starts++
+        return jsonResponse({ mode: "large", sessionId: "resume-client-1", partSize: 4, parts: [] })
+      }
+      if (body.action === "resume") {
+        return jsonResponse({ mode: "large", sessionId: "resume-client-1", partSize: 4,
+          parts: [{ partNumber: 1, contentLength: 4, contentSha1: hash }] })
+      }
+      if (body.action === "part") {
+        partRequests++
+        if (!failed && partRequests === 2) { failed = true; return jsonResponse({ error: "Sign in again" }, 401) }
+        return jsonResponse({ uploadUrl: "https://b2.example/part", authorizationToken: "token" })
+      }
+      if (body.action === "complete") return jsonResponse({ file: { fileName: "stored-resumed.mp4" } })
+      throw new Error(`Unexpected action ${body.action}`)
+    }))
+    await expect(uploadResumableWithProgress(file, () => undefined)).rejects.toThrow("Sign in again")
+    expect(uploads).toHaveLength(1)
+    const progress: number[] = []
+    await expect(uploadResumableWithProgress(file, value => progress.push(value))).resolves.toEqual({ fileName: "stored-resumed.mp4" })
+    expect(starts).toBe(1)
+    expect(uploads).toHaveLength(3)
+    expect(uploads.map(upload => upload.headers["X-Bz-Part-Number"])).toEqual(["1", "2", "3"])
+    expect(progress.at(-1)).toBe(100)
+  })
+
+  test("recovers a lost finish response without uploading another part", async () => {
+    const { fileFingerprint, saveCheckpoint, getCheckpoint } = await import("./checkpoints")
+    const { uploadResumableWithProgress } = await import("./client")
+    const file = new File(["abc"], "already-finished.mp4", { lastModified: 2 })
+    const fingerprint = await fileFingerprint(file)
+    await saveCheckpoint({ fingerprint, sessionId: "finished", fileName: file.name, size: file.size, lastModified: 2, createdAt: 1 })
+    const sent = installFakeXhr()
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ file: { fileName: "stored-finished.mp4" } })))
+    await expect(uploadResumableWithProgress(file, () => undefined)).resolves.toEqual({ fileName: "stored-finished.mp4" })
+    expect(sent).toHaveLength(0)
+    expect(await getCheckpoint(fingerprint)).toBeUndefined()
+  })
+
+  test("refuses to skip a stored part that differs from the selected file", async () => {
+    const { fileFingerprint, saveCheckpoint, removeCheckpoint } = await import("./checkpoints")
+    const { uploadResumableWithProgress } = await import("./client")
+    const file = new File(["abc"], "different-part.mp4", { lastModified: 3 })
+    const fingerprint = await fileFingerprint(file)
+    await saveCheckpoint({ fingerprint, sessionId: "different", fileName: file.name, size: file.size, lastModified: 3, createdAt: 1 })
+    const sent = installFakeXhr()
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ mode: "large", sessionId: "different", partSize: 4,
+      parts: [{ partNumber: 1, contentLength: 3, contentSha1: "a".repeat(40) }] })))
+    await expect(uploadResumableWithProgress(file, () => undefined)).rejects.toThrow("differs from the original")
+    expect(sent).toHaveLength(0)
+    await removeCheckpoint(fingerprint)
+  })
+})

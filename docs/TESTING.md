@@ -126,3 +126,7 @@ When `CI` is set, Playwright forbids `test.only`, retries twice, and uses the Gi
 - No load test for large multipart uploads.
 - No contract test against live B2.
 - Visual regression is screenshot-on-failure only.
+
+## Reliability regression tests
+
+See `database/*.test.ts`, `features/trash/server/trash.test.ts`, and `features/upload/server/resumable.test.ts` for migration, encrypted restore, trash/purge failures, and durable upload sessions. `e2e/files-delete.spec.ts` now restores the original from Trash on all three browser projects. `e2e/upload.spec.ts` includes a desktop Chrome 100 MiB interrupted-upload/reload test using real IndexedDB and mocked upload APIs. Run a real B2 smoke and live restore drill before rollout; local mocks do not validate production storage configuration.

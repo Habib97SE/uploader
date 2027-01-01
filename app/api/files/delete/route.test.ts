@@ -56,7 +56,7 @@ beforeEach(async () => {
   const { getDb } = await import("@/lib/db")
   const db = await getDb()
   await db.batch(
-    ["DELETE FROM collection_items", "DELETE FROM file_shares"],
+    ["DELETE FROM collection_items", "DELETE FROM file_shares", "DELETE FROM trash_files"],
     "write"
   )
 })
@@ -115,12 +115,14 @@ describe("POST /api/files/delete", () => {
     expect(deleteFile).not.toHaveBeenCalled()
   })
 
-  test("deletes the requested gallery files", async () => {
+  test("moves the requested gallery files to trash without deleting the original", async () => {
     const { POST } = await import("@/app/api/files/delete/route")
     const response = await POST(jsonRequest({ fileNames: [holiday.fileName] }))
 
     expect(response.status).toBe(200)
     await expect(response.json()).resolves.toEqual({ deleted: 1 })
-    expect(deleteFile).toHaveBeenCalledWith(holiday.fileName, holiday.fileId)
+    expect(deleteFile).not.toHaveBeenCalled()
+    const { getDb } = await import("@/lib/db")
+    expect((await (await getDb()).execute("SELECT file_name FROM trash_files")).rows[0].file_name).toBe(holiday.fileName)
   })
 })

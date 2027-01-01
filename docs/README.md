@@ -164,3 +164,7 @@ test/                Vitest harnesses
 docs/                Project documentation
 proxy.ts             Edge request gate (session cookie / login redirect)
 ```
+
+## Reliability operations
+
+See [backup, trash, and interrupted uploads](./RELIABILITY.md) for rollout, encrypted backups, restore drills, cron setup, and upload recovery.

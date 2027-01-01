@@ -26,3 +26,5 @@ Decisions that shaped Gallery backup. Individual records live in [`docs/adr/`](.
 | [0020](./adr/0020-collection-share-links.md) | Collection capability share links | Accepted |
 
 New ADRs should use the next number, keep this index in sync, and record context, decision, and consequences.
+
+- [0021: Recoverable deletion, durable uploads, and explicit migrations](./adr/0021-reliability-and-recovery.md)

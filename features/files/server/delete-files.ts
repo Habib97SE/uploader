@@ -4,64 +4,38 @@ import { io } from "next/cache"
 
 import { parseDeleteFileNames } from "@/features/files/lib/delete"
 import { FileDeleteError } from "@/features/files/server/errors"
-import { deleteFile, listFiles } from "@/features/files/server"
+import { listFiles } from "@/features/files/server"
+import { TRASH_RETENTION_MS } from "@/features/trash/server/records"
 import { isSafeObjectKey } from "@/lib/storage"
 import { getDb } from "@/lib/db"
-
-async function dropDeletedFileOverlays(fileNames: string[]) {
-  if (fileNames.length === 0) return
-
-  const db = await getDb()
-  const placeholders = fileNames.map(() => "?").join(", ")
-  await db.execute({
-    sql: `DELETE FROM collection_items WHERE file_name IN (${placeholders})`,
-    args: fileNames,
-  })
-  await db.execute({
-    sql: `UPDATE collections
-          SET cover_file_name = NULL
-          WHERE cover_file_name IN (${placeholders})`,
-    args: fileNames,
-  })
-  await db.execute({
-    sql: `UPDATE file_shares
-          SET revoked_at = ?
-          WHERE file_name IN (${placeholders}) AND revoked_at IS NULL`,
-    args: [Date.now(), ...fileNames],
-  })
-}
 
 export async function deleteGalleryFiles(fileNamesValue: unknown) {
   await io()
   const parsed = parseDeleteFileNames(fileNamesValue)
-  if ("error" in parsed) {
-    throw new FileDeleteError(parsed.error)
+  if ("error" in parsed) throw new FileDeleteError(parsed.error)
+  if (parsed.fileNames.some(name => !isSafeObjectKey(name))) {
+    throw new FileDeleteError("Missing file name")
   }
-
-  for (const fileName of parsed.fileNames) {
-    if (!isSafeObjectKey(fileName)) {
-      throw new FileDeleteError("Missing file name")
-    }
-  }
-
   const catalog = await listFiles()
-  const byName = new Map(catalog.map((file) => [file.fileName, file]))
-  const deleted: string[] = []
-
-  try {
-    for (const fileName of parsed.fileNames) {
-      const file = byName.get(fileName)
-      if (!file) continue
-      await deleteFile(file.fileName, file.fileId)
-      deleted.push(file.fileName)
-    }
-  } catch (error) {
-    await dropDeletedFileOverlays(deleted)
-    throw error instanceof FileDeleteError
-      ? error
-      : new FileDeleteError("Could not delete those files", 502)
-  }
-
-  await dropDeletedFileOverlays(deleted)
-  return { deleted: deleted.length }
+  const requested = new Set(parsed.fileNames)
+  const files = catalog.filter(file => requested.has(file.fileName))
+  if (files.length === 0) return { deleted: 0 }
+  const now = Date.now()
+  const db = await getDb()
+  // Originals and collection membership remain intact until the retention ends.
+  const result = await db.batch(files.flatMap(file => [
+    {
+      sql: `INSERT OR IGNORE INTO trash_files
+        (file_name, file_id, content_type, content_length, uploaded_at, taken_at, deleted_at, purge_after)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      args: [file.fileName, file.fileId, file.contentType, file.contentLength,
+        file.uploadedAt, file.takenAt, now, now + TRASH_RETENTION_MS],
+    },
+    {
+      sql: "UPDATE file_shares SET revoked_at = ? WHERE file_name = ? AND revoked_at IS NULL",
+      args: [now, file.fileName],
+    },
+  ]), "write")
+  return { deleted: result.filter((_, index) => index % 2 === 0)
+    .reduce((count, item) => count + item.rowsAffected, 0) }
 }

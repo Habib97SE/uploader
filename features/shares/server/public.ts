@@ -40,6 +40,7 @@ import {
 } from "@/features/shares/server/unlock"
 import { isSafeObjectKey } from "@/lib/storage"
 import { getDb } from "@/lib/db"
+import { isTrashed } from "@/features/trash/server/records"
 
 type ActiveFileShare = ShareRow & { kind: "file" }
 type ActiveCollectionShare = CollectionShareRow & {
@@ -72,6 +73,7 @@ async function findActiveShareByToken(token: string): Promise<ActiveShare | null
     const share = mapShareRow(fileRow as Record<string, unknown>)
     if (!isShareActive(share.expires_at, share.revoked_at)) return null
     if (!isSafeObjectKey(share.file_name)) return null
+    if (await isTrashed(share.file_name)) return null
     return { kind: "file", ...share }
   }
 

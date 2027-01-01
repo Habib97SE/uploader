@@ -149,7 +149,7 @@ CI runs `npm audit --audit-level=high` on every pull request and `main` push. A 
 
 ## Known limitations
 
-- Gallery delete is immediate after confirmation. There is no trash or delayed permanent delete yet.
+- Gallery delete moves media to a 30-day trash and revokes individual file links. Purging runs separately with a bearer-authenticated maintenance endpoint. Restore can re-expose membership in an already shared collection. This does not protect against lost databases or compromised B2 credentials.
 - A stolen session can view, upload, delete, and sign out devices until it expires (at most 7 days) or is signed out. It cannot change passkeys or recovery codes, except that a session stolen within 10 minutes of a recovery-code sign-in could add one passkey if the owner has not yet done so.
 - Session cookies are not bound to a device, so malware on a signed-in device can still copy one.
 - Proxy session check is cookie presence only (handlers still validate).

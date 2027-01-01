@@ -115,3 +115,55 @@ test("retries a failed upload", async ({ page }) => {
   await page.getByRole("button", { name: "Retry" }).click()
   await expect(page.getByText("Saved")).toBeVisible()
 })
+
+test("resumes an interrupted video after a reload without uploading its saved part again", async ({ page }) => {
+  test.skip(test.info().project.name !== "Desktop Chrome", "Large-file reload coverage runs once; mobile upload and trash flows run separately")
+  const partSize = 10 * 1024 * 1024
+  const parts = new Map<number, { partNumber: number; contentLength: number; contentSha1: string }>()
+  const counts = new Map<number, number>()
+  let starts = 0
+  let offline = true
+  const target = { mode: "large", sessionId: "browser-resume", partSize }
+  await page.route("**/api/upload/resume", async route => {
+    const body = route.request().postDataJSON()
+    if (body.action === "start") {
+      starts++
+      return route.fulfill({ json: { ...target, parts: [] } })
+    }
+    if (body.action === "resume") return route.fulfill({ json: { ...target, parts: [...parts.values()] } })
+    if (body.action === "part") return route.fulfill({ json: { uploadUrl: UPLOAD_URL, authorizationToken: "part-token" } })
+    if (body.action === "complete") return route.fulfill({ json: { file: { fileName: "2027-01-01/1-resume.mp4" } } })
+    return route.fulfill({ status: 400, json: { error: "Unexpected action" } })
+  })
+  await page.route(UPLOAD_URL, async route => {
+    const headers = route.request().headers()
+    const number = Number(headers["x-bz-part-number"])
+    if (offline && number === 2) return route.fulfill({ status: 503, json: { message: "Connection interrupted" } })
+    counts.set(number, (counts.get(number) ?? 0) + 1)
+    parts.set(number, { partNumber: number, contentLength: partSize, contentSha1: headers["x-bz-content-sha1"] })
+    return route.fulfill({ json: { ok: true } })
+  })
+  async function selectVideo() {
+    await hydratedFileInput(page)
+    await page.evaluate(() => {
+      const transfer = new DataTransfer()
+      transfer.items.add(new File([new Uint8Array(100 * 1024 * 1024)], "resume.mp4", { type: "video/mp4", lastModified: 12345 }))
+      const input = document.querySelector<HTMLInputElement>('input[type="file"]')!
+      input.files = transfer.files
+      input.dispatchEvent(new Event("change", { bubbles: true }))
+    })
+  }
+  await page.goto("/")
+  await selectVideo()
+  await expect(page.getByRole("button", { name: "Retry", exact: true })).toBeVisible()
+  expect(parts.size).toBe(1)
+  await page.reload()
+  await expect(page.getByRole("heading", { name: "Continue a backup" })).toBeVisible()
+  offline = false
+  await selectVideo()
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible()
+  expect(starts).toBe(1)
+  expect(counts.get(1)).toBe(1)
+  expect(parts.size).toBe(10)
+  await expect(page.getByRole("heading", { name: "Continue a backup" })).toHaveCount(0)
+})

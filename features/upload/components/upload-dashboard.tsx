@@ -6,6 +6,7 @@ import { MobileActionBar } from "@/components/mobile-action-bar"
 import { Button } from "@/components/ui/button"
 import { UploadDropzone } from "@/features/upload/components/upload-dropzone"
 import { UploadQueue } from "@/features/upload/components/upload-queue"
+import { PendingUploads } from "@/features/upload/components/pending-uploads"
 import { useUploadQueue } from "@/features/upload/hooks/use-upload-queue"
 
 export function UploadDashboard() {
@@ -75,6 +76,7 @@ export function UploadDashboard() {
           onRemove={removeItem}
           onClearFinished={clearFinished}
         />
+        {!isBusy ? <PendingUploads refreshKey={items.map(item => `${item.id}:${item.status}`).join(",")} onChoose={() => inputRef.current?.click()} /> : null}
       </main>
 
       <MobileActionBar>

@@ -1,6 +1,6 @@
 # Architecture
 
-Gallery backup is a Next.js App Router application. The browser talks to same-origin APIs for auth, upload authorization, collections, share links, previews, original downloads, and deletes. Media bytes go from the browser to the active bucket provider (Backblaze B2 today). Auth state, virtual collection membership, share-link hashes, optional PIN hashes, and share access logs live in libSQL. File metadata is not stored in SQL; listing reads the bucket.
+Gallery backup is a Next.js App Router application. The browser talks to same-origin APIs for auth, upload authorization, collections, share links, previews, original downloads, and deletes. Media bytes go from the browser to the active bucket provider (Backblaze B2 today). Auth state, virtual collection membership, share-link hashes, optional PIN hashes, and share access logs live in libSQL. The archive catalog stays in B2; SQL additionally stores lifecycle metadata for trash and unfinished uploads.
 
 ## Context
 
@@ -48,7 +48,11 @@ Local development (`NODE_ENV=development`) and the e2e bypass (`E2E_AUTH_BYPASS=
 | `/api/files/preview` | Authenticated B2 download proxy |
 | `/api/files/thumb` | Authenticated JPEG thumbnail for gallery tiles |
 | `/api/files/download` | Authenticated original-file download; several `fileName` values return a zip |
-| `/api/files/delete` | Authenticated bulk delete of gallery originals |
+| `/api/files/delete` | Authenticated move to 30-day trash |
+| `/files/trash` | Owner trash and restoration UI |
+| `/api/files/trash` | Owner trash listing and restoration |
+| `/api/upload/resume` | Durable multipart start, resume, part, complete, and cancel |
+| `/api/internal/maintenance` | Bearer-secret protected purge and expired-upload cleanup |
 | `/api/collections` | List or create collections |
 | `/api/collections/[id]` | Read, rename, set a cover, or delete a collection |
 | `/api/collections/[id]/items` | Add one or more files to a collection, or remove one file |
@@ -79,7 +83,7 @@ Client queue (`useUploadQueue`) accepts media, reads capture time, then:
 1. `POST /api/upload/authorize` — session + origin; validates type and size; returns simple or large upload targets.
 2. Browser POSTs bytes to B2 (simple: whole file; large: 10 MiB parts). SHA-1 is computed in the browser.
 3. `POST /api/upload/complete` — server fetches B2 file info and checks name/size (or finishes a large file).
-4. On large-upload failure the client asks the server to cancel the unfinished B2 large file.
+4. Files of at least 100 MiB use `/api/upload/resume` with a durable SQL upload session and IndexedDB checkpoints. Failures preserve uploaded parts. Resume reconciles B2 part metadata and local hashes. Explicit cancel and expiry cleanup remove unfinished uploads. The legacy direct-upload endpoints remain compatible with older clients.
 
 `POST /api/upload` remains as a 410 stub so old clients cannot send file bodies through the app.
 
@@ -87,7 +91,7 @@ Server storage helpers live behind `BucketStorage` in `lib/storage/`. `Backblaze
 
 ### Files feature (`features/files`)
 
-`storage.listFiles()` pages `b2_list_file_names` (1000 per page), maps `fileInfo["taken-at"]`, and sorts newest capture first. Display helpers group by local date. Gallery search and filters (`q`, `type`, `year`) and the list or grid view (`view`) run on that in-memory listing; they do not add a SQL file catalog. Stats, “On this day”, and collection tiles stay on the full archive so overview cards do not change while the file list is filtered. Previews, thumbnails, and original downloads never expose B2 credentials; the routes download with the account token. Previews and original downloads stream the body with `Cache-Control: private, no-store`. Preview stays inline for allowlisted types and forwards byte-range requests so video playback can seek and read the file length; download always uses `Content-Disposition: attachment`. Gallery, On this day, and collection cover tiles request `/api/files/thumb` only as they near the viewport. That route resizes a stored photo to a small JPEG, keeps a short in-process cache, and sends `Cache-Control: private, max-age=86400`. Opening a gallery file shows the original preview in a lightbox on the same page, with previous, next, keyboard, and swipe through the files currently listed. Several selected originals download as a streamed zip of stored files. Gallery delete posts selected object keys to `/api/files/delete`; the server lists the bucket, deletes each matching B2 file version, then removes collection membership and revokes active share links for those keys. The same selection can add those keys to a collection.
+`storage.listFiles()` pages `b2_list_file_names` (1000 per page), maps `fileInfo["taken-at"]`, and sorts newest capture first. Display helpers group by local date. Gallery search and filters (`q`, `type`, `year`) and the list or grid view (`view`) run on that in-memory listing; they do not add a SQL file catalog. Stats, “On this day”, and collection tiles stay on the full archive so overview cards do not change while the file list is filtered. Previews, thumbnails, and original downloads never expose B2 credentials; the routes download with the account token. Previews and original downloads stream the body with `Cache-Control: private, no-store`. Preview stays inline for allowlisted types and forwards byte-range requests so video playback can seek and read the file length; download always uses `Content-Disposition: attachment`. Gallery, On this day, and collection cover tiles request `/api/files/thumb` only as they near the viewport. That route resizes a stored photo to a small JPEG, keeps a short in-process cache, and sends `Cache-Control: private, max-age=86400`. Opening a gallery file shows the original preview in a lightbox on the same page, with previous, next, keyboard, and swipe through the files currently listed. Several selected originals download as a streamed zip of stored files. Gallery delete posts selected object keys to `/api/files/delete`; the server records a 30-day trash entry and revokes individual share links in one SQL transaction. Listing and media access exclude trashed keys. Restore preserves collections; scheduled purge deletes the stored B2 version and retries metadata cleanup on failure. The same selection can add those keys to a collection.
 
 ### Collections feature (`features/collections`)
 
@@ -204,3 +208,7 @@ Details: [Security](./SECURITY.md).
 - [Database](./DATABASE.md)
 - [ADRs](./ADR.md)
 - [Deployment](./DEPLOYMENT.md)
+
+## Reliability operations
+
+Production schema changes run through `npm run db:migrate` during deployment. Daily maintenance is bearer-secret authenticated; the proxy permits that route to reach its own authentication check. Encrypted database backups and restore drills run separately from the request path. See [Reliability](./RELIABILITY.md) for setup, limits, and independent media protection.

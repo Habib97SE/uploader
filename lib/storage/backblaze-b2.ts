@@ -11,6 +11,7 @@ import type {
   StoredFile,
   UploadedFile,
   UploadedFileInfo,
+  UploadedPart,
 } from "@/lib/storage/types"
 import { isSafeObjectKey } from "@/lib/storage/keys"
 import { parseStoredTakenAt } from "@/lib/taken-at"
@@ -238,12 +239,37 @@ export class BackblazeB2Storage implements BucketStorage {
     }
   }
 
+  async listLargeUploadParts(fileId: string): Promise<UploadedPart[]> {
+    const parts: UploadedPart[] = []
+    let startPartNumber = 1
+    while (true) {
+      const { response, data } = await this.json<{
+        parts?: UploadedPart[]; nextPartNumber?: number | null
+      }>("b2_list_parts", { fileId, startPartNumber, maxPartCount: 1000 })
+      if (!response.ok || !Array.isArray(data.parts)) {
+        throw new Error(data.message || "Could not read uploaded parts")
+      }
+      parts.push(...data.parts)
+      if (!data.nextPartNumber) break
+      if (data.nextPartNumber <= startPartNumber) throw new Error("Invalid part pagination")
+      startPartNumber = data.nextPartNumber
+    }
+    return parts
+  }
+
   async cancelLargeUpload(fileId: string) {
-    await this.json("b2_cancel_large_file", { fileId })
+    const { response, data } = await this.json<{ code?: string }>("b2_cancel_large_file", { fileId })
+    if (!response.ok && data.code !== "file_not_present") {
+      throw new Error(data.message || "Could not cancel large upload")
+    }
   }
 
   async deleteFile(fileName: string, fileId: string) {
     await requireSession()
+    return this.deleteObject(fileName, fileId)
+  }
+
+  async deleteObject(fileName: string, fileId: string) {
     if (!isSafeObjectKey(fileName)) {
       throw new Error("Invalid file name")
     }
@@ -251,22 +277,22 @@ export class BackblazeB2Storage implements BucketStorage {
       throw new Error("Invalid file id")
     }
 
-    const { response, data } = await this.json("b2_delete_file_version", {
+    const { response, data } = await this.json<{ code?: string }>("b2_delete_file_version", {
       fileName,
       fileId,
     })
-    if (!response.ok) {
+    if (!response.ok && data.code !== "file_not_present") {
       throw new Error(data.message || "Could not delete the file")
     }
   }
 
   async getUploadedFileInfo(fileId: string): Promise<UploadedFileInfo | null> {
-    const { response, data } = await this.json<UploadedFileInfo>(
+    const { response, data } = await this.json<UploadedFileInfo & { code?: string }>(
       "b2_get_file_info",
       { fileId }
     )
 
-    if (response.status === 404) return null
+    if (response.status === 404 || data.code === "file_not_present") return null
     if (!response.ok || !data.fileId || !data.fileName) {
       throw new Error(data.message || "Could not verify the uploaded file")
     }
@@ -294,6 +320,7 @@ export class BackblazeB2Storage implements BucketStorage {
     const authorizeUrl = getAuthorizeUrl()
 
     const response = await fetch(authorizeUrl, {
+      signal: AbortSignal.timeout(30_000),
       headers: { Authorization: `Basic ${credentials}` },
       cache: "no-store",
     })
@@ -361,6 +388,7 @@ export class BackblazeB2Storage implements BucketStorage {
   ) {
     const response = await this.requestWithAuth((auth) =>
       fetch(`${auth.apiUrl}/b2api/v3/${path}`, {
+        signal: AbortSignal.timeout(30_000),
         method: "POST",
         headers: {
           Authorization: auth.authorizationToken,

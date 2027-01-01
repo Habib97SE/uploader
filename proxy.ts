@@ -28,6 +28,7 @@ export function proxy(request: NextRequest) {
   const isPublic =
     pathname.startsWith("/api/auth/") ||
     pathname === "/login" ||
+    pathname === "/api/internal/maintenance" ||
     isPublicSharePage ||
     isPublicShareMedia ||
     isPublicShareThumb ||
